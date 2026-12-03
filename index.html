@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>路亚假饵渔具管理本地版</title>
+<title>路亚假饵渔具管理</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
 <style>
@@ -59,7 +59,7 @@ img{max-width:100%;display:block}
 .stat small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
 .stat.warn b{color:var(--red)} .stat.money b{color:var(--teal)}
 
-/* EXPORT — INLINE IN HERO (顶部卡片里，和「导出本地版 HTML」并排同一行) */
+/* EXPORT — INLINE IN HERO (顶部卡片里，和「导出 HTML」并排同一行) */
 .export-inline{position:relative;display:inline-flex}
 .export-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:800;font-size:14px;line-height:1;white-space:nowrap}
 .export-btn:hover{border-color:var(--teal);color:var(--teal)}
@@ -251,21 +251,21 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
   <!-- HERO -->
   <header class="hero">
     <div class="hero-txt">
-      <span class="kicker">🎣 本地版 · 下载后双击就能打开</span>
+      <span class="kicker">🎣 下载后双击就能打开</span>
       <h1>我的路亚饵盒，<br><em>装进口袋带走。</em></h1>
-      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点下方「导出本地版 HTML」旁边的「📦 导出」按钮就能下载成本地版 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
+      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点下方「导出 HTML」旁边的「📦 导出」按钮就能下载成 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
       <div class="hero-actions">
         <button class="btn btn-primary" onclick="openAdd()">＋ 添加假饵</button>
-        <button class="btn btn-ghost" onclick="exportStandalone()">⬇ 导出本地版 HTML</button>
+        <button class="btn btn-ghost" onclick="exportStandalone()">⬇ 导出 HTML</button>
         <div class="export-inline" id="exportWrap">
           <button type="button" class="export-btn" id="exportToggle" aria-expanded="false" aria-controls="exportBody" onclick="toggleExport()"><span class="fab-ico" aria-hidden="true">📦</span><span id="exportToggleLabel">导出</span><span class="fab-chev" aria-hidden="true">⌄</span></button>
           <div class="export-panel collapsed" id="exportBody" role="menu" aria-label="导出菜单">
       <div class="export-panel-head"><div><strong>导出 / 备份</strong><br><span>选一个就行</span></div><button type="button" class="export-close" onclick="toggleExport()" aria-label="收起导出菜单">×</button></div>
-      <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>本地版 HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
+      <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
       <button type="button" class="export-item" onclick="exportCSV()"><span class="ei-ico">📊</span><span><b>表格 CSV</b><small>Excel / WPS 打开盘点</small></span></button>
       <button type="button" class="export-item" onclick="exportJSON()"><span class="ei-ico">💾</span><span><b>备份 JSON</b><small>换设备时导入恢复</small></span></button>
       <button type="button" class="export-item" onclick="document.getElementById('importFile').click()"><span class="ei-ico">📥</span><span><b>导入备份</b><small>选 JSON 或 CSV 文件恢复</small></span></button>
-      <div class="export-panel-foot">加完饵点「本地版 HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
+      <div class="export-panel-foot">加完饵点「HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
           </div>
           <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
         </div>
@@ -600,7 +600,7 @@ function exportCSV(){
   toast("表格已下载，可用 Excel / WPS 打开");
 }
 function exportJSON(){
-  var payload={ app:"路亚假饵渔具管理本地版", exportedAt:new Date().toISOString(), lures:lures };
+  var payload={ app:"路亚假饵渔具管理", exportedAt:new Date().toISOString(), lures:lures };
   downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}), "路亚假饵备份-"+dateStamp()+".json");
   closeExport();
   toast(lures.length? "备份已下载，换设备时导入这个文件即可恢复" : "已下载空备份 — 先添加假饵再备份更有用哦");
@@ -628,9 +628,9 @@ function exportStandalone(){
       clone.querySelector("head").appendChild(s2);
     }
     var html="<!doctype html>\n"+clone.outerHTML;
-    downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}), "路亚假饵管理-本地版-"+dateStamp()+".html");
+    downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}), "路亚假饵管理-"+dateStamp()+".html");
     closeExport();
-    toast("本地版已下载！双击那个 HTML 文件就能打开运行");
+    toast("已下载！双击那个 HTML 文件就能打开运行");
   };
   function loadDataUrl(path){
     return fetch(path).then(function(r){ return r.blob(); }).then(function(b){
