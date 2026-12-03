@@ -30,7 +30,7 @@ img{max-width:100%;display:block}
 .wrap{max-width:1180px;margin:0 auto;padding:0 18px 56px}
 
 /* HERO */
-.hero{margin:18px 0 16px;background:var(--deep);color:#eef7f3;border-radius:24px;overflow:hidden;display:grid;grid-template-columns:1.08fr .92fr;box-shadow:var(--shadow)}
+.hero{margin:18px 0 16px;background:var(--deep);color:#eef7f3;border-radius:24px;display:grid;grid-template-columns:1.08fr .92fr;box-shadow:var(--shadow)}
 .hero-txt{padding:28px 28px 24px}
 .hero-txt .kicker{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.02em}
 .hero-txt h1{font-family:"Noto Serif SC",serif;font-size:clamp(30px,5vw,46px);line-height:1.12;margin:16px 0 10px;font-weight:900}
@@ -48,7 +48,7 @@ img{max-width:100%;display:block}
 .btn-light{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .btn-sm{padding:7px 13px;font-size:14px;min-height:36px}
 .hero-img{min-height:280px}
-.hero-img img{width:100%;height:100%;object-fit:cover}
+.hero-img img{width:100%;height:100%;object-fit:cover;border-radius:0 24px 24px 0}
 .hero-note{margin-top:14px;font-size:13px;color:#9fc2b6;display:flex;gap:8px;align-items:flex-start}
 
 /* STATS */
@@ -59,7 +59,7 @@ img{max-width:100%;display:block}
 .stat small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
 .stat.warn b{color:var(--red)} .stat.money b{color:var(--teal)}
 
-/* EXPORT — INLINE IN TOOLBAR (和「添加假饵」并排固定在工具栏那一行) */
+/* EXPORT — INLINE IN HERO (顶部卡片里，和「导出本地版 HTML」并排同一行) */
 .export-inline{position:relative;display:inline-flex}
 .export-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:800;font-size:14px;line-height:1;white-space:nowrap}
 .export-btn:hover{border-color:var(--teal);color:var(--teal)}
@@ -68,8 +68,10 @@ img{max-width:100%;display:block}
 .export-btn .fab-chev{font-size:15px;line-height:1;opacity:.85;transition:transform .18s ease;display:inline-block}
 .export-btn[aria-expanded="true"] .fab-chev{transform:rotate(180deg)}
 .export-btn[aria-expanded="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-@media(max-width:900px){.export-inline{position:static}.export-panel{left:0;right:auto}}
-.export-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
+.hero-actions .export-btn{background:rgba(255,255,255,.10);color:#fff;border-color:rgba(255,255,255,.28);padding:10px 16px;min-height:44px;font-size:15px}
+.hero-actions .export-btn:hover{border-color:#fff;color:#fff}
+.hero-actions .export-btn[aria-expanded="true"]{background:#fff;color:var(--deep);border-color:#fff}
+.export-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
 /* BACK TO TOP — 滑到页面下方才出现 */
 .back-top{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;min-height:48px;border:0;border-radius:50%;background:var(--teal);color:#fff;font-size:22px;font-weight:900;line-height:1;display:grid;place-items:center;box-shadow:0 8px 24px rgba(7,46,41,.28);opacity:0;visibility:hidden;transform:translateY(10px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s}
 .back-top:hover{background:var(--teal2)}
@@ -186,7 +188,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .hidden-input{display:none}
 .footer-note{margin-top:26px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
 
-@media(max-width:900px){.stats{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,1fr)}.grid.compact{grid-template-columns:1fr}.hero{grid-template-columns:1fr}.hero-img{min-height:200px;max-height:240px}}
+@media(max-width:900px){.stats{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,1fr)}.grid.compact{grid-template-columns:1fr}.hero{grid-template-columns:1fr}.hero-img{min-height:200px;max-height:240px}.hero-img img{border-radius:0 0 24px 24px}}
 @media(max-width:640px){
   .wrap{padding:0 10px 84px}
   /* 首屏收紧：图和说明不再把清单推到很下面 */
@@ -197,7 +199,11 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
   .hero-txt h1{font-size:24px;margin:10px 0 6px}
   .hero-txt p{font-size:13px;margin:0 0 12px;line-height:1.5}
   .hero-note{display:none}
-  .hero-actions .btn{padding:8px 14px;font-size:14px}
+  .hero-actions{flex-wrap:nowrap;gap:6px}
+  .hero-actions .btn{padding:8px 10px;font-size:13px;white-space:nowrap}
+  .hero-actions .export-inline{flex:none}
+  .hero-actions .export-btn{padding:8px 10px;font-size:13px;min-height:38px;gap:4px}
+  .export-panel{left:auto;right:0}
   /* 统计改 3 列小块 */
   .stats{grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
   .stat{padding:8px 9px 7px;border-radius:12px}
@@ -247,10 +253,22 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
     <div class="hero-txt">
       <span class="kicker">🎣 本地版 · 下载后双击就能打开</span>
       <h1>我的路亚饵盒，<br><em>装进口袋带走。</em></h1>
-      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点工具栏里「添加假饵」旁边的「📦 导出」按钮就能下载成本地版 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
+      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点下方「导出本地版 HTML」旁边的「📦 导出」按钮就能下载成本地版 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
       <div class="hero-actions">
         <button class="btn btn-primary" onclick="openAdd()">＋ 添加假饵</button>
         <button class="btn btn-ghost" onclick="exportStandalone()">⬇ 导出本地版 HTML</button>
+        <div class="export-inline" id="exportWrap">
+          <button type="button" class="export-btn" id="exportToggle" aria-expanded="false" aria-controls="exportBody" onclick="toggleExport()"><span class="fab-ico" aria-hidden="true">📦</span><span id="exportToggleLabel">导出</span><span class="fab-chev" aria-hidden="true">⌄</span></button>
+          <div class="export-panel collapsed" id="exportBody" role="menu" aria-label="导出菜单">
+      <div class="export-panel-head"><div><strong>导出 / 备份</strong><br><span>选一个就行</span></div><button type="button" class="export-close" onclick="toggleExport()" aria-label="收起导出菜单">×</button></div>
+      <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>本地版 HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
+      <button type="button" class="export-item" onclick="exportCSV()"><span class="ei-ico">📊</span><span><b>表格 CSV</b><small>Excel / WPS 打开盘点</small></span></button>
+      <button type="button" class="export-item" onclick="exportJSON()"><span class="ei-ico">💾</span><span><b>备份 JSON</b><small>换设备时导入恢复</small></span></button>
+      <button type="button" class="export-item" onclick="document.getElementById('importFile').click()"><span class="ei-ico">📥</span><span><b>导入备份</b><small>选 JSON 或 CSV 文件恢复</small></span></button>
+      <div class="export-panel-foot">加完饵点「本地版 HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
+          </div>
+          <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
+        </div>
       </div>
       <div class="hero-note"><span>💡</span><span>小提示：每次加完新饵或改完库存，重新导出一次，下载的文件里就会带上最新清单。</span></div>
     </div>
@@ -280,18 +298,6 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
         <option value="new">最近添加</option><option value="name">按名称</option><option value="weight">按克重</option><option value="price">按单价</option><option value="qty">按数量</option>
       </select>
       <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
-      <div class="export-inline" id="exportWrap">
-        <button type="button" class="export-btn" id="exportToggle" aria-expanded="false" aria-controls="exportBody" onclick="toggleExport()"><span class="fab-ico" aria-hidden="true">📦</span><span id="exportToggleLabel">导出</span><span class="fab-chev" aria-hidden="true">⌄</span></button>
-        <div class="export-panel collapsed" id="exportBody" role="menu" aria-label="导出菜单">
-    <div class="export-panel-head"><div><strong>导出 / 备份</strong><br><span>选一个就行</span></div><button type="button" class="export-close" onclick="toggleExport()" aria-label="收起导出菜单">×</button></div>
-    <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>本地版 HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
-    <button type="button" class="export-item" onclick="exportCSV()"><span class="ei-ico">📊</span><span><b>表格 CSV</b><small>Excel / WPS 打开盘点</small></span></button>
-    <button type="button" class="export-item" onclick="exportJSON()"><span class="ei-ico">💾</span><span><b>备份 JSON</b><small>换设备时导入恢复</small></span></button>
-    <button type="button" class="export-item" onclick="document.getElementById('importFile').click()"><span class="ei-ico">📥</span><span><b>导入备份</b><small>选 JSON 或 CSV 文件恢复</small></span></button>
-    <div class="export-panel-foot">加完饵点「本地版 HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
-        </div>
-        <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
-      </div>
     </div>
     <div class="dist" id="dist"></div>
   </section>
@@ -540,7 +546,7 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
 function closeModal(id){ document.getElementById(id).classList.remove("open"); }
 document.querySelectorAll(".modal").forEach(function(m){ m.addEventListener("click",function(e){ if(e.target===m) m.classList.remove("open"); }); });
 
-/* EXPORT TOGGLE — 工具栏里的导出菜单 */
+/* EXPORT TOGGLE — 顶部卡片里的导出菜单 */
 function toggleExport(forceClose){
   var body=document.getElementById("exportBody");
   var btn=document.getElementById("exportToggle");
