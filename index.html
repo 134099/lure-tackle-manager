@@ -59,16 +59,23 @@ img{max-width:100%;display:block}
 .stat small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
 .stat.warn b{color:var(--red)} .stat.money b{color:var(--teal)}
 
-/* EXPORT — QUICK FAB (收纳后只剩一个小按钮) */
-.export-fab{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.export-fab-btn{display:inline-flex;align-items:center;gap:6px;height:44px;min-height:44px;padding:0 16px 0 14px;border:0;border-radius:999px;background:var(--teal);color:#fff;font-weight:800;font-size:14px;line-height:1;box-shadow:0 8px 24px rgba(7,46,41,.28);white-space:nowrap}
-.export-fab-btn:hover{background:var(--teal2)}
-.export-fab-btn:active{transform:scale(.96)}
-.export-fab-btn .fab-ico{font-size:17px;line-height:1}
-.export-fab-btn .fab-chev{font-size:16px;line-height:1;opacity:.85;transition:transform .18s ease;display:inline-block}
-.export-fab-btn[aria-expanded="true"] .fab-chev{transform:rotate(180deg)}
-.export-fab-btn[aria-expanded="true"]{background:var(--ink);color:var(--bg)}
-.export-panel{width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden}
+/* EXPORT — INLINE IN TOOLBAR (和「添加假饵」并排固定在工具栏那一行) */
+.export-inline{position:relative;display:inline-flex}
+.export-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-weight:800;font-size:14px;line-height:1;white-space:nowrap}
+.export-btn:hover{border-color:var(--teal);color:var(--teal)}
+.export-btn:active{transform:scale(.96)}
+.export-btn .fab-ico{font-size:16px;line-height:1}
+.export-btn .fab-chev{font-size:15px;line-height:1;opacity:.85;transition:transform .18s ease;display:inline-block}
+.export-btn[aria-expanded="true"] .fab-chev{transform:rotate(180deg)}
+.export-btn[aria-expanded="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:900px){.export-inline{position:static}.export-panel{left:0;right:auto}}
+.export-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
+/* BACK TO TOP — 滑到页面下方才出现 */
+.back-top{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;min-height:48px;border:0;border-radius:50%;background:var(--teal);color:#fff;font-size:22px;font-weight:900;line-height:1;display:grid;place-items:center;box-shadow:0 8px 24px rgba(7,46,41,.28);opacity:0;visibility:hidden;transform:translateY(10px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s}
+.back-top:hover{background:var(--teal2)}
+.back-top.show{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}
+.back-top.show:active{transform:scale(.94)}
+@media (prefers-reduced-motion: reduce){.back-top{transition:none}}
 .export-panel.collapsed{display:none}
 .export-panel-head{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 8px}
 .export-panel-head strong{font-size:14px}
@@ -84,7 +91,7 @@ img{max-width:100%;display:block}
 
 /* TOOLBAR */
 .toolbar{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;position:sticky;top:10px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.05)}
-.toolbar-row{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.toolbar-row{display:flex;flex-wrap:wrap;gap:9px;align-items:center;position:relative}
 .search{flex:1 1 220px;position:relative}
 .search input{width:100%;padding:10px 14px 10px 38px;border:1px solid var(--line);border-radius:999px;background:var(--card2);color:var(--ink)}
 .search::before{content:"⌕";position:absolute;left:14px;top:50%;transform:translateY(-52%);font-size:20px;color:var(--muted)}
@@ -226,10 +233,10 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
   .card-actions{gap:5px}
   .icon-btn{padding:5px 10px;font-size:12px;min-height:30px}
   .form{grid-template-columns:1fr}
-  .export-fab{right:12px;bottom:12px}
+  .back-top{right:12px;bottom:12px;width:46px;height:46px;min-height:46px}
   .footer-note{margin-top:18px;font-size:12px}
 }
-@media print{.hero-img,.export-fab,.toolbar,.card-actions,.hero-actions{display:none!important}.grid{grid-template-columns:1fr 1fr}}
+@media print{.hero-img,.back-top,.toolbar,.card-actions,.hero-actions{display:none!important}.grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -240,7 +247,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
     <div class="hero-txt">
       <span class="kicker">🎣 本地版 · 下载后双击就能打开</span>
       <h1>我的路亚饵盒，<br><em>装进口袋带走。</em></h1>
-      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点右下角的「📦 导出」小按钮就能下载成本地版 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
+      <p>管理你的每一款假饵：类型、克重、泳层、颜色、饵盒位置和库存数量都在这里。加完饵，点工具栏里「添加假饵」旁边的「📦 导出」按钮就能下载成本地版 HTML 文件，存到电脑或手机上打开，不用装软件。高清商品图走淘宝 CDN 在线加载，列表先出缩略图，点开详情才加载大图，手机打开快。</p>
       <div class="hero-actions">
         <button class="btn btn-primary" onclick="openAdd()">＋ 添加假饵</button>
         <button class="btn btn-ghost" onclick="exportStandalone()">⬇ 导出本地版 HTML</button>
@@ -272,7 +279,19 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
       <select id="sortBy" onchange="render()" aria-label="排序">
         <option value="new">最近添加</option><option value="name">按名称</option><option value="weight">按克重</option><option value="price">按单价</option><option value="qty">按数量</option>
       </select>
-      <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加</button>
+      <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
+      <div class="export-inline" id="exportWrap">
+        <button type="button" class="export-btn" id="exportToggle" aria-expanded="false" aria-controls="exportBody" onclick="toggleExport()"><span class="fab-ico" aria-hidden="true">📦</span><span id="exportToggleLabel">导出</span><span class="fab-chev" aria-hidden="true">⌄</span></button>
+        <div class="export-panel collapsed" id="exportBody" role="menu" aria-label="导出菜单">
+    <div class="export-panel-head"><div><strong>导出 / 备份</strong><br><span>选一个就行</span></div><button type="button" class="export-close" onclick="toggleExport()" aria-label="收起导出菜单">×</button></div>
+    <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>本地版 HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
+    <button type="button" class="export-item" onclick="exportCSV()"><span class="ei-ico">📊</span><span><b>表格 CSV</b><small>Excel / WPS 打开盘点</small></span></button>
+    <button type="button" class="export-item" onclick="exportJSON()"><span class="ei-ico">💾</span><span><b>备份 JSON</b><small>换设备时导入恢复</small></span></button>
+    <button type="button" class="export-item" onclick="document.getElementById('importFile').click()"><span class="ei-ico">📥</span><span><b>导入备份</b><small>选 JSON 或 CSV 文件恢复</small></span></button>
+    <div class="export-panel-foot">加完饵点「本地版 HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
+        </div>
+        <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
+      </div>
     </div>
     <div class="dist" id="dist"></div>
   </section>
@@ -293,19 +312,8 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
   <p class="footer-note">出钓前对着饵盒盘一遍，挂底了就顺手标记，回来补货心里有数。<br>数据只在你导出的文件里 — 重要清单建议同时留一份 JSON 备份。</p>
 </div>
 
-<!-- EXPORT — 快捷收纳按钮：平时只剩右下角一个小按钮 -->
-<div class="export-fab" id="exportFab">
-  <div class="export-panel collapsed" id="exportBody" role="menu" aria-label="导出菜单">
-    <div class="export-panel-head"><div><strong>导出 / 备份</strong><br><span>选一个就行</span></div><button type="button" class="export-close" onclick="toggleExport()" aria-label="收起导出菜单">×</button></div>
-    <button type="button" class="export-item main" onclick="exportStandalone()"><span class="ei-ico">⬇</span><span><b>本地版 HTML · 推荐</b><small>页面 + 清单打包成一个文件</small></span></button>
-    <button type="button" class="export-item" onclick="exportCSV()"><span class="ei-ico">📊</span><span><b>表格 CSV</b><small>Excel / WPS 打开盘点</small></span></button>
-    <button type="button" class="export-item" onclick="exportJSON()"><span class="ei-ico">💾</span><span><b>备份 JSON</b><small>换设备时导入恢复</small></span></button>
-    <button type="button" class="export-item" onclick="document.getElementById('importFile').click()"><span class="ei-ico">📥</span><span><b>导入备份</b><small>选 JSON 或 CSV 文件恢复</small></span></button>
-    <div class="export-panel-foot">加完饵点「本地版 HTML」下载，双击文件就能打开。高清图是 CDN 链接不打包进文件，所以文件小、推 GitHub 不超限，看图时需要联网。</div>
-  </div>
-  <button type="button" class="export-fab-btn" id="exportToggle" aria-expanded="false" aria-controls="exportBody" onclick="toggleExport()"><span class="fab-ico" aria-hidden="true">📦</span><span id="exportToggleLabel">导出</span><span class="fab-chev" aria-hidden="true">⌃</span></button>
-  <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
-</div>
+<!-- BACK TO TOP — 滑到下方才出现，点一下平滑回顶部 -->
+<button type="button" class="back-top" id="backTopBtn" aria-label="回到页面顶部" title="回到顶部" onclick="backToTop()">↑</button>
 
 <!-- ADD / EDIT MODAL -->
 <div class="modal" id="formModal" role="dialog" aria-modal="true">
@@ -532,7 +540,7 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
 function closeModal(id){ document.getElementById(id).classList.remove("open"); }
 document.querySelectorAll(".modal").forEach(function(m){ m.addEventListener("click",function(e){ if(e.target===m) m.classList.remove("open"); }); });
 
-/* EXPORT FAB TOGGLE — 快捷收纳按钮 */
+/* EXPORT TOGGLE — 工具栏里的导出菜单 */
 function toggleExport(forceClose){
   var body=document.getElementById("exportBody");
   var btn=document.getElementById("exportToggle");
@@ -545,12 +553,26 @@ function toggleExport(forceClose){
 }
 function closeExport(){ toggleExport(true); }
 document.addEventListener("click",function(e){
-  var fab=document.getElementById("exportFab");
+  var wrap=document.getElementById("exportWrap");
   var body=document.getElementById("exportBody");
-  if(!fab||!body||body.classList.contains("collapsed")) return;
-  if(!fab.contains(e.target)) closeExport();
+  if(!wrap||!body||body.classList.contains("collapsed")) return;
+  if(!wrap.contains(e.target)) closeExport();
 });
 document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeExport(); });
+
+/* BACK TO TOP — 滑过 600px 才显示，回到顶部自动隐藏 */
+function backToTop(){
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"});
+}
+function updateBackTop(){
+  var b=document.getElementById("backTopBtn"); if(!b) return;
+  var y = window.scrollY || document.documentElement.scrollTop || 0;
+  b.classList.toggle("show", y > 600);
+}
+window.addEventListener("scroll", updateBackTop, {passive:true});
+window.addEventListener("resize", updateBackTop);
+updateBackTop();
 function setExportCollapsed(cloneRoot){
   var body=cloneRoot.querySelector("#exportBody"); if(body) body.classList.add("collapsed");
   var btn=cloneRoot.querySelector("#exportToggle"); if(btn) btn.setAttribute("aria-expanded","false");
@@ -582,6 +604,7 @@ function exportStandalone(){
     var clone=document.documentElement.cloneNode(true);
     clone.querySelectorAll(".modal").forEach(function(m){ m.classList.remove("open"); });
     setExportCollapsed(clone);
+    var btBtn=clone.querySelector("#backTopBtn"); if(btBtn) btBtn.classList.remove("show");
     var old=clone.querySelector("#exported-data"); if(old) old.remove();
     var oldImgData=clone.querySelector("#exported-img-data"); if(oldImgData) oldImgData.remove();
     var q=clone.querySelector("#q"); if(q) q.value="";
