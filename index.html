@@ -97,6 +97,7 @@ body.cover-lock{overflow:hidden}
 .back-top:hover{background:var(--teal2)}
 .back-top.show{opacity:1;transform:translateY(0)}
 .back-top.show:active{transform:scale(.94)}
+body.cover-lock .back-top{display:none}
 @media (prefers-reduced-motion: reduce){.back-top{transition:none}}
 .export-panel.collapsed{display:none}
 .export-panel-head{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 8px}
@@ -309,6 +310,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
           </div>
           <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
         </div>
+        <button class="btn btn-ghost" onclick="showCover()">🏠 打开主页</button>
       </div>
       <div class="hero-note"><span>💡</span><span>小提示：每次加完新饵或改完库存，重新导出一次，下载的文件里就会带上最新清单。</span></div>
     </div>
@@ -338,7 +340,6 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
         <option value="new">最近添加</option><option value="name">按名称</option><option value="weight">按克重</option><option value="price">按单价</option><option value="qty">按数量</option>
       </select>
       <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
-      <button class="btn btn-light btn-sm" onclick="showCover()">🎣 回到封面</button>
     </div>
     <div class="dist" id="dist"></div>
   </section>
