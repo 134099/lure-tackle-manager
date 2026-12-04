@@ -370,7 +370,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
   <!-- TOOLBAR -->
   <section class="toolbar">
     <div class="toolbar-row">
-      <label class="search"><input id="q" type="text" placeholder="搜索名称、品牌、颜色、目标鱼或编号（如 tb035）…" oninput="render()"></label>
+      <label class="search"><input id="q" type="text" placeholder="搜索名称、品牌、颜色、目标鱼，或搜编号 35…" oninput="render()"></label>
       <select id="fType" onchange="render()" aria-label="按类型筛选"><option value="">全部类型</option></select>
       <select id="fStatus" onchange="render()" aria-label="按状态筛选">
         <option value="">全部状态</option><option>正常</option><option>低库存</option><option>已挂底</option><option>已损坏</option><option>已遗失</option>
@@ -499,6 +499,8 @@ function showAll(){ displayLimit = 99999; render(); }
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function nextTbId(){ var max=0; lures.forEach(function(l){ var m=/^tb(\d+)$/i.exec(String(l.id||"")); if(m){ var n=parseInt(m[1],10); if(n>max) max=n; } }); var s=String(max+1); while(s.length<3) s="0"+s; return "tb"+s; }
+/* 显示编号：纯数字序号，由 id 里的数字决定（tb035 → 35），固定不变，与排序、筛选、删除无关 */
+function numOf(l){ var m=/^tb(\d+)$/i.exec(String(l.id||"")); if(m) return parseInt(m[1],10); var i=lures.indexOf(l); return i>=0 ? i+1 : null; }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function money(n){ return "¥" + (Math.round(n*100)/100).toLocaleString("zh-CN"); }
 /* 高清图走淘宝 CDN：列表用 CDN 缩放小图，详情才加载大图，手机打开快 */
@@ -534,13 +536,18 @@ function getFiltered(){
     if(ft && l.type!==ft) return false;
     if(fb && l.box!==fb) return false;
     if(fs){ if(fs==="低库存"){ if(!isLow(l)) return false; } else if(l.status!==fs) return false; }
-    if(q){ var hay=(l.name+" "+l.brand+" "+l.color+" "+l.target+" "+l.type+" "+l.box+" "+(l.id||"")).toLowerCase();
-      /* 同义词：之子狗 与 之字狗 指同一种饵，互搜 */
-      var qs=[q];
-      if(q.indexOf("之子狗")>-1) qs.push(q.split("之子狗").join("之字狗"));
-      if(q.indexOf("之字狗")>-1) qs.push(q.split("之字狗").join("之子狗"));
-      var hit=false; for(var qi=0;qi<qs.length;qi++){ if(hay.indexOf(qs[qi])>-1){ hit=true; break; } }
-      if(!hit) return false; }
+    if(q){
+      /* 按编号搜：纯数字精确匹配编号（搜 35 只出 35 号）；tb035 兼容老写法；只输 tb 列出全部 */
+      var tbm=/^tb(\d*)$/i.exec(q);
+      if(tbm){ if(tbm[1]!=="" && numOf(l)!==parseInt(tbm[1],10)) return false; }
+      else if(/^\d+$/.test(q)){ if(numOf(l)!==parseInt(q,10)) return false; }
+      else { var hay=(l.name+" "+l.brand+" "+l.color+" "+l.target+" "+l.type+" "+l.box+" "+(l.id||"")).toLowerCase();
+        /* 同义词：之子狗 与 之字狗 指同一种饵，互搜 */
+        var qs=[q];
+        if(q.indexOf("之子狗")>-1) qs.push(q.split("之子狗").join("之字狗"));
+        if(q.indexOf("之字狗")>-1) qs.push(q.split("之字狗").join("之子狗"));
+        var hit=false; for(var qi=0;qi<qs.length;qi++){ if(hay.indexOf(qs[qi])>-1){ hit=true; break; } }
+        if(!hit) return false; } }
     return true;
   });
   arr.sort(function(a,b){
@@ -595,7 +602,7 @@ function render(){
     return '<article class="card">'
       +(l.img?'<img class="thumb" src="'+esc(thumbUrl(l.img,200))+'" srcset="'+esc(thumbUrl(l.img,200))+' 200w, '+esc(thumbUrl(l.img,400))+' 400w" sizes="(max-width:640px) 120px, 360px" data-full="'+esc(fullUrl(l.img))+'" alt="'+esc(l.name+' '+l.color)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" onclick="openDetail(\''+l.id+'\')" onerror="imgFallback(this)">':'<div class="thumb thumb-none" role="img" aria-label="'+esc(l.name+' '+l.color)+'（暂无图片）" onclick="openDetail(\''+l.id+'\')"><span aria-hidden="true">🎣</span><small>暂无图片</small></div>')
       +'<div class="card-top"><span class="badge c-'+esc(l.type)+'">'+esc(l.type)+'</span><span class="status '+statusClass(l)+'">'+statusLabel(l)+'</span></div>'
-      +'<div><h3>'+esc(l.name)+(l.id?'<span class="id-badge">'+esc(l.id)+'</span>':'')+'</h3>'+(l.brand?'<div class="brand">'+esc(l.brand)+'</div>':'')+'</div>'
+      +'<div><h3>'+esc(l.name)+(numOf(l)!=null?'<span class="id-badge">'+numOf(l)+'</span>':'')+'</h3>'+(l.brand?'<div class="brand">'+esc(l.brand)+'</div>':'')+'</div>'
       +(specs.length?'<div class="specs">'+specs.join("")+'</div>':'')
       +'<div class="meta">'+(l.box?'<span>📦 '+esc(l.box)+'</span>':'')+(l.target?'<span>🐟 '+esc(l.target)+'</span>':'')+(l.date?'<span>'+esc(l.date)+' 购入</span>':'')+'</div>'
       +(l.notes?'<p class="notes">'+esc(l.notes)+'</p>':'')
@@ -611,7 +618,7 @@ function render(){
 
 /* CRUD */
 function openAdd(){ editingId=null; document.getElementById("formTitle").textContent="添加假饵"; document.getElementById("lureForm").reset(); document.getElementById("inQty").value=1; document.getElementById("formModal").classList.add("open"); }
-function openEdit(id){ var l=find(id); if(!l) return; editingId=id; document.getElementById("formTitle").textContent="编辑假饵"+(l.id?" · 编号 "+l.id:"");
+function openEdit(id){ var l=find(id); if(!l) return; editingId=id; document.getElementById("formTitle").textContent="编辑假饵"+(numOf(l)!=null?" · 编号 "+numOf(l):"");
   document.getElementById("inName").value=l.name||""; document.getElementById("inBrand").value=l.brand||""; document.getElementById("inType").value=l.type||"米诺";
   document.getElementById("inColor").value=l.color||""; document.getElementById("inImg").value=l.img||""; document.getElementById("inWeight").value=l.weight||""; document.getElementById("inLength").value=l.length||"";
   document.getElementById("inDepth").value=l.depth||"中层"; document.getElementById("inStatus").value=l.status||"正常"; document.getElementById("inQty").value=l.qty;
@@ -626,7 +633,7 @@ function saveLure(e){ e.preventDefault();
     date:document.getElementById("inDate").value, notes:document.getElementById("inNotes").value.trim() };
   if(!data.name){ toast("先填一下名称"); return; }
   if(editingId){ var l=find(editingId); for(var k in data) l[k]=data[k]; toast("已更新「"+data.name+"」"); }
-  else { data.id=nextTbId(); data.createdAt=Date.now(); lures.unshift(data); toast("已添加「"+data.name+"」，编号 "+data.id+"，记得导出保存"); }
+  else { data.id=nextTbId(); data.createdAt=Date.now(); lures.unshift(data); toast("已添加「"+data.name+"」，编号 "+numOf(data)+"，记得导出保存"); }
   closeModal("formModal"); render(); }
 function find(id){ for(var i=0;i<lures.length;i++) if(lures[i].id===id) return lures[i]; return null; }
 function changeQty(id,d){ var l=find(id); if(!l) return; l.qty=Math.max(0,(Number(l.qty)||0)+d); if(l.qty>0 && l.status==="已挂底") l.status="正常"; render(); }
@@ -636,7 +643,7 @@ function removeLure(id){ var l=find(id); if(!l) return; document.getElementById(
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
-  var rows=[["编号",l.id||"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",l.length?l.length+" mm":"—"],["泳层",l.depth||"—"],["数量",(l.qty||0)+" 只"],["单价",money(Number(l.price)||0)],["小计",money((Number(l.price)||0)*(Number(l.qty)||0))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
+  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",l.length?l.length+" mm":"—"],["泳层",l.depth||"—"],["数量",(l.qty||0)+" 只"],["单价",money(Number(l.price)||0)],["小计",money((Number(l.price)||0)*(Number(l.qty)||0))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
   document.getElementById("dList").innerHTML=rows.map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   document.getElementById("dLostBtn").onclick=function(){ markLost(id); closeModal("detailModal"); };
