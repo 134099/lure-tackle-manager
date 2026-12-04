@@ -370,7 +370,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
   <!-- TOOLBAR -->
   <section class="toolbar">
     <div class="toolbar-row">
-      <label class="search"><input id="q" type="text" placeholder="搜索名称、品牌、颜色、目标鱼，或搜编号 35…" oninput="render()"></label>
+      <label class="search"><input id="q" type="text" placeholder="搜编号 35、名称、品牌、颜色，或克重 3.5…" oninput="render()"></label>
       <select id="fType" onchange="render()" aria-label="按类型筛选"><option value="">全部类型</option></select>
       <select id="fStatus" onchange="render()" aria-label="按状态筛选">
         <option value="">全部状态</option><option>正常</option><option>低库存</option><option>已挂底</option><option>已损坏</option><option>已遗失</option>
@@ -540,13 +540,23 @@ function getFiltered(){
       /* 按编号搜：纯数字精确匹配编号（搜 35 只出 35 号）；tb035 兼容老写法；只输 tb 列出全部 */
       var tbm=/^tb(\d*)$/i.exec(q);
       if(tbm){ if(tbm[1]!=="" && numOf(l)!==parseInt(tbm[1],10)) return false; }
-      else if(/^\d+$/.test(q)){ if(numOf(l)!==parseInt(q,10)) return false; }
-      else { var hay=(l.name+" "+l.brand+" "+l.color+" "+l.target+" "+l.type+" "+l.box+" "+(l.id||"")).toLowerCase();
+      else if(/^\d+(\.\d+)?\s*(克|g)?$/i.test(q)){
+        /* 按克重搜：先去掉末尾的单位（克 / g / G）和空格，再按数值相等匹配（搜 7 只出 7 克，不出 17 克、7.5 克）；
+           纯整数同时也按编号精确匹配（搜 7 同时出 7 号和所有 7 克的款）；带小数的只按克重匹配；没有克重的款不参与 */
+        var wq=q.replace(/[\s克g]+$/i,"");
+        var wv=parseFloat(wq);
+        var wn=Number(l.weight);
+        var wHit=(l.weight!=null && l.weight!=="" && !isNaN(wn) && wn===wv);
+        var nHit=(/^\d+$/.test(wq) && numOf(l)===parseInt(wq,10));
+        if(!wHit && !nHit) return false; }
+      else { var hay=(l.name+" "+l.brand+" "+l.target+" "+l.type+" "+l.box+" "+(l.id||"")).toLowerCase();
         /* 同义词：之子狗 与 之字狗 指同一种饵，互搜 */
         var qs=[q];
         if(q.indexOf("之子狗")>-1) qs.push(q.split("之子狗").join("之字狗"));
         if(q.indexOf("之字狗")>-1) qs.push(q.split("之字狗").join("之子狗"));
-        var hit=false; for(var qi=0;qi<qs.length;qi++){ if(hay.indexOf(qs[qi])>-1){ hit=true; break; } }
+        /* 颜色按子串匹配（搜“红头”同时出红头银和红头金），和名称、品牌等文字字段一起参与搜索 */
+        var colorLc=String(l.color||"").toLowerCase();
+        var hit=false; for(var qi=0;qi<qs.length;qi++){ if(hay.indexOf(qs[qi])>-1 || colorLc.indexOf(qs[qi])>-1){ hit=true; break; } }
         if(!hit) return false; } }
     return true;
   });
