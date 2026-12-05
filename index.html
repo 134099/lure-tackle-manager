@@ -1149,33 +1149,63 @@ function refreshSyncUI(){
    - 同步进行中又来了新改动：记一笔 queued，这次同步一完成立刻接着同步下一次，不等、不丢改动；
      同步在途期间的改动本来就被 syncAttempt 的在途保护保住、留在「未同步」里，排队的下一次会把它们传上去。
    自动同步失败（没网、冲突、令牌失效、空清单保护拦下）一律不弹窗、不打断用户：
-   状态行回到「有未同步的改动」+ 同步按钮小红点，等网络恢复（online 事件）或下一次改动时自动重试。
+   状态行回到「有未同步的改动」+ 同步按钮小红点。暂时性失败（冲突、网络、服务器错误）会自己
+   退避重试（见 scheduleAutoSyncRetry），不用等下一次改动；保护拦下的不自动重试。
    合并规则和空清单保护都复用手动同步的 syncAttempt，一点没变。 */
 var autoSyncQueued = false;
+var autoSyncRetryCount = 0;    /* 连续失败次数：决定下一次自动重试等多久 */
+var autoSyncRetryTimer = null; /* 已排好的重试计时器（同一时间最多一个） */
 function scheduleAutoSync(){
   if(!ghToken()) return;
   if(syncBusy){ autoSyncQueued = true; return; }
+  autoSyncRetryCount = 0; /* 新改动触发的同步：退避预算重新算（排好的重试计时器留着，到点发现没改动会自己收场） */
   autoSyncNow();
+}
+/* 自动同步失败后的退避重试。以前失败就只能等下一次改动或 online 事件再触发：用户改完
+   第二款之后不再动页面时，那笔改动就永远卡在「未同步」、同步时间停在上一次——第二笔同步
+   很容易撞上 GitHub 刚提交完还没更新过来的旧 sha，两次提交冲突后 syncAttempt 抛 conflict，
+   旧代码在 catch 里静默收场、再没有任何重试，正是这么卡死的（录屏和远程提交记录都对得上）。
+   现在失败后自己隔一会儿再试：2 秒、6 秒、15 秒、40 秒，最多 4 次，每次重试都会重新拉
+   远端、重新合并，sha 自然是新的；期间只要有一次成功、或改动已经不在了，就停下来。
+   保护拦下的（emptyGuard / shrinkGuard）不自动重试：那是故意取消的，得用户手动点同步看确认框。 */
+function scheduleAutoSyncRetry(){
+  if(autoSyncRetryTimer) return; /* 已排了重试就别重复排 */
+  var delays=[2000,6000,15000,40000];
+  if(autoSyncRetryCount>=delays.length) return; /* 预算用完：留给下一次改动 / online 事件 / 手动同步 */
+  var wait=delays[autoSyncRetryCount];
+  autoSyncRetryCount++;
+  autoSyncRetryTimer=setTimeout(function(){
+    autoSyncRetryTimer=null;
+    if(!ghToken()) return;
+    if(syncBusy){ scheduleAutoSyncRetry(); return; } /* 正在同步就顺延一轮，别打断它 */
+    autoSyncNow();
+  }, wait);
+}
+function clearAutoSyncRetry(){
+  autoSyncRetryCount=0;
+  if(autoSyncRetryTimer){ clearTimeout(autoSyncRetryTimer); autoSyncRetryTimer=null; }
 }
 function autoSyncNow(){
   if(!ghToken() || syncBusy) return;
-  if(!computeSyncDiff().dirty){ refreshSyncUI(); return; }
+  if(!computeSyncDiff().dirty){ clearAutoSyncRetry(); refreshSyncUI(); return; }
   if(typeof navigator!=="undefined" && navigator.onLine===false){
-    /* 没网就先不发请求：留着「有未同步的改动」+ 红点，等 online 事件自动补传 */
+    /* 没网就先不发请求：留着「有未同步的改动」+ 红点，等 online 事件自动补传，另外排一次退避重试兜底 */
     refreshSyncUI();
+    scheduleAutoSyncRetry();
     return;
   }
   syncBusy = true;
   refreshSyncUI(); /* 状态行显示「同步中…」 */
   syncAttempt(0, false).then(function(){
     syncBusy = false;
+    clearAutoSyncRetry(); /* 成功了：退避计数清零，排好的重试一并取消 */
     refreshSyncUI(); /* 成功：状态行显示「库存更新 HH:MM:SS」（远端 updatedAt），红点消失 */
     if(autoSyncQueued){ autoSyncQueued = false; scheduleAutoSync(); }
   }).catch(function(e){
     syncBusy = false;
-    if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); }
-    /* 其余失败（含 emptyGuard：合并后是空清单、远端或内置有数据时 syncAttempt 根本不会发 PUT）：
-       静默收场，状态行显示「有未同步的改动」，等网络恢复或下一次改动时自动重试 */
+    if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); clearAutoSyncRetry(); }
+    else if(e && (e.code==="emptyGuard" || e.code==="shrinkGuard")){ /* 保护取消：故意拦下的，不自动重试 */ }
+    else scheduleAutoSyncRetry(); /* 冲突、网络、服务器错误等暂时性失败：退避后自动再试，不用等下一次改动 */
     refreshSyncUI();
     if(autoSyncQueued){ autoSyncQueued = false; scheduleAutoSync(); }
   });
@@ -1338,8 +1368,10 @@ function syncAttempt(retry, allowEmpty){
     if(remote.sha) body.sha=remote.sha;
     return fetch(GH_CONTENTS_API, { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body) }).then(function(r){
       if(r.status===409 || r.status===422){
-        /* 远端刚被人改过：重新拉一次、重新合并、再提交一次 */
-        if(retry<1) return syncAttempt(retry+1, allowEmpty);
+        /* 远端刚被人改过、或上一次提交刚写完 GitHub 还没完全更新过来（这时拉到的 sha 还是旧的，
+           提交就会被判冲突）：等一秒多再重新拉一次、重新合并、再提交一次——立刻重试往往会
+           撞上同一个旧 sha，白白把两次机会都用光，这次同步就失败了 */
+        if(retry<1) return new Promise(function(res){ setTimeout(res, 1200); }).then(function(){ return syncAttempt(retry+1, allowEmpty); });
         throw syncErr("conflict");
       }
       if(r.status===401) throw syncErr("unauthorized");
