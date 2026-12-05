@@ -990,6 +990,10 @@ var GH_CONTENTS_API = "https://api.github.com/repos/134099/lure-tackle-manager/c
 var TOKEN_KEY = "lureTackleBox.ghToken.v1";
 var SYNC_KEY = "lureTackleBox.sync.v1";
 var syncState = { baseHashes:{}, deletedIds:[], lastSyncAt:0, user:"", hasBase:false };
+/* 远端 data.json 里写着的 updatedAt（毫秒时间戳）：GitHub 上这份库存最后一次被改动的时间。
+   状态行显示的是它、不是本机自己的 lastSyncAt——这样手机和 iPad 拉到同一份远端数据时，
+   显示的时间一模一样；本机 lastSyncAt 只留在内部做拉取期间的同步检测，不再拿来显示。 */
+var remoteUpdatedAt = 0;
 (function loadSyncState(){
   try{
     var raw=window.localStorage.getItem(SYNC_KEY);
@@ -1010,6 +1014,15 @@ function ghHeaders(){ return { "Authorization":"Bearer "+ghToken(), "Accept":"ap
 function syncErr(code){ var e=new Error(code); e.code=code; return e; }
 function errText(e){ if(e instanceof TypeError) return "网络不通"; return (e && e.message) || String(e); }
 function hhmm(t){ var d=new Date(t); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0"); }
+/* 从远端 data.json 原文里取出 updatedAt（写入时是 ISO 字符串），换算成毫秒时间戳；
+   没有这个字段或解不出来就返回 0，调用方保持原来的 remoteUpdatedAt 不动 */
+function remoteUpdatedAtFromText(text){
+  try{
+    var p=JSON.parse(text);
+    if(p && p.updatedAt){ var t=Date.parse(p.updatedAt); if(!isNaN(t) && t>0) return t; }
+  }catch(e){}
+  return 0;
+}
 function b64encode(str){
   if(window.TextEncoder){ var bytes=new TextEncoder().encode(str); var bin=""; for(var i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]); return btoa(bin); }
   return btoa(unescape(encodeURIComponent(str)));
@@ -1125,7 +1138,7 @@ function refreshSyncUI(){
   if(syncBusy){ txt.textContent="同步中…"; return; }
   var parts=[ token ? ("已登录 "+(syncState.user||"GitHub")) : "未登录" ];
   if(diff.dirty) parts.push("有未同步的改动");
-  else if(syncState.lastSyncAt) parts.push("已同步 "+hhmm(syncState.lastSyncAt));
+  else if(token && remoteUpdatedAt) parts.push("库存更新 "+hhmm(remoteUpdatedAt)); /* 显示远端库存的最后改动时间，两台设备一致；不再显示本机自己的同步时间。未登录时不带这一段，保持「未登录」文案 */
   txt.textContent=parts.join(" · ");
 }
 
@@ -1156,7 +1169,7 @@ function autoSyncNow(){
   refreshSyncUI(); /* 状态行显示「同步中…」 */
   syncAttempt(0, false).then(function(){
     syncBusy = false;
-    refreshSyncUI(); /* 成功：状态行显示「已同步 HH:MM」，红点消失 */
+    refreshSyncUI(); /* 成功：状态行显示「库存更新 HH:MM:SS」（远端 updatedAt），红点消失 */
     if(autoSyncQueued){ autoSyncQueued = false; scheduleAutoSync(); }
   }).catch(function(e){
     syncBusy = false;
@@ -1257,7 +1270,12 @@ function ghGetRemoteData(){
     return r.json().then(function(j){
       var sha=(j && j.sha) || null;
       var content=(j && typeof j.content==="string") ? j.content.replace(/\s/g,"") : "";
-      if(content) return { items:parseRemoteItems(b64decode(content)), sha:sha };
+      if(content){
+        var text0=b64decode(content);
+        var items0=parseRemoteItems(text0);
+        var ua0=remoteUpdatedAtFromText(text0); if(ua0) remoteUpdatedAt=ua0; /* 记下远端库存的最后改动时间，状态行就显示它 */
+        return { items:items0, sha:sha };
+      }
       /* data.json 有 2 MB 多，超过 GitHub 内容接口 1 MB 的返回上限时，它只给 sha、不给内容
          （content 为空）。以前的代码把空内容当成「远端是空清单」，合并时只剩本机改过的款，
          没改过的全被丢掉——只剩 1 款（tb183）和清空两次事故都是这么来的。
@@ -1269,7 +1287,9 @@ function ghGetRemoteData(){
         if(!r2.ok) throw syncErr("读取远端 data.json 失败（HTTP "+r2.status+"）");
         return r2.text().then(function(text){
           if(!text) throw syncErr("读取远端 data.json 失败：文件内容取不回来");
-          return { items:parseRemoteItems(text), sha:sha };
+          var items=parseRemoteItems(text);
+          var ua=remoteUpdatedAtFromText(text); if(ua) remoteUpdatedAt=ua; /* raw 补拉同样记下远端库存的最后改动时间 */
+          return { items:items, sha:sha };
         });
       });
     });
@@ -1344,10 +1364,13 @@ function syncAttempt(retry, allowEmpty){
       syncState.deletedIds=[];
       syncState.hasBase=true;
       syncState.lastSyncAt=Date.now();
+      /* 刚写进 data.json 的 updatedAt 就是远端库存现在的最后改动时间：本机立刻按它显示，
+         不用等下一次拉取；另一台设备拉到这份数据后显示的也是同一个时间 */
+      var writtenAt=Date.parse(payload.updatedAt); if(!isNaN(writtenAt) && writtenAt>0) remoteUpdatedAt=writtenAt;
       saveSyncState();
       updateCoverStats();
       render();
-      toast("已同步到 GitHub ✓ "+hhmm(syncState.lastSyncAt));
+      toast("已同步到 GitHub ✓ "+hhmm(remoteUpdatedAt || syncState.lastSyncAt));
     });
   });
 }
@@ -1419,6 +1442,7 @@ function fetchLatestViaPages(){
     return r.json();
   }).then(function(data){
     if(!data || !Array.isArray(data.items)) throw new Error("bad data.json");
+    if(data.updatedAt){ var t=Date.parse(data.updatedAt); if(!isNaN(t) && t>0) remoteUpdatedAt=t; } /* 未登录走 Pages 拉取时同样记下远端库存的最后改动时间 */
     return data.items.map(normalizeRemoteItem);
   });
 }
