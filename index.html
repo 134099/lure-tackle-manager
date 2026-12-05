@@ -571,6 +571,10 @@ function persist(){
     /* 容量实在不够时，所有内嵌图片都只记标记再存一次，至少保住数量和状态 */
     try{ window.localStorage.setItem(STORE_KEY, JSON.stringify({ v:1, savedAt:Date.now(), baseIds:seedIds, lures:pack(true) })); }catch(e2){}
   }
+  /* 改动已存进本机：顺手排一次自动同步（数量、挂底、新增、编辑、删除、导入都走 render→persist 这条路）。
+     scheduleAutoSync 定义在后面的 GitHub 同步一节：没登录时它什么都不排；已登录时防抖 4 秒，
+     连续改动合并成一次上传，不用再手动点「☁️ 同步」。 */
+  if(typeof scheduleAutoSync==="function") scheduleAutoSync();
 }
 if (window.__LURE_IMG_DATA__) {
   lures.forEach(function(l){
@@ -1125,6 +1129,56 @@ function refreshSyncUI(){
   txt.textContent=parts.join(" · ");
 }
 
+/* ---------- 自动同步：改完不用手点，停稳 4 秒自己上传 ----------
+   persist()（所有本地改动的统一入口）每次存完本机都会调 scheduleAutoSync()：
+   - 没登录（没存令牌）：什么都不排，只做本机自动保存，等用户登录后自动同步接手；
+   - 已登录：重置一个 4 秒防抖计时，期间又有新改动就重新计时，停稳了才同步一次，
+     连续多次改动合并成一次上传，不会每次改动都发请求；
+   - 同步进行中又来了新改动：记一笔 queued，这次同步完再排下一次，不丢改动。
+   自动同步失败（没网、冲突、令牌失效、空清单保护拦下）一律不弹窗、不打断用户：
+   状态行回到「有未同步的改动」+ 同步按钮小红点，等网络恢复（online 事件）或下一次改动时自动重试。
+   合并规则和空清单保护都复用手动同步的 syncAttempt，一点没变。 */
+var AUTO_SYNC_DELAY = 4000;
+var autoSyncTimer = null;
+var autoSyncQueued = false;
+var PAGE_T0 = Date.now(); /* 本次打开页面的时刻：initSync 用它判断「这次拉取之前是否已经同步成功过」 */
+function scheduleAutoSync(){
+  if(!ghToken()) return;
+  if(syncBusy){ autoSyncQueued = true; return; }
+  if(autoSyncTimer) clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(function(){
+    autoSyncTimer = null;
+    autoSyncNow();
+  }, AUTO_SYNC_DELAY);
+}
+function autoSyncNow(){
+  if(!ghToken() || syncBusy) return;
+  if(!computeSyncDiff().dirty){ refreshSyncUI(); return; }
+  if(typeof navigator!=="undefined" && navigator.onLine===false){
+    /* 没网就先不发请求：留着「有未同步的改动」+ 红点，等 online 事件自动补传 */
+    refreshSyncUI();
+    return;
+  }
+  syncBusy = true;
+  refreshSyncUI(); /* 状态行显示「同步中…」 */
+  syncAttempt(0, false).then(function(){
+    syncBusy = false;
+    refreshSyncUI(); /* 成功：状态行显示「已同步 HH:MM」，红点消失 */
+    if(autoSyncQueued){ autoSyncQueued = false; scheduleAutoSync(); }
+  }).catch(function(e){
+    syncBusy = false;
+    if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); }
+    /* 其余失败（含 emptyGuard：合并后是空清单、远端或内置有数据时 syncAttempt 根本不会发 PUT）：
+       静默收场，状态行显示「有未同步的改动」，等网络恢复或下一次改动时自动重试 */
+    refreshSyncUI();
+    if(autoSyncQueued){ autoSyncQueued = false; scheduleAutoSync(); }
+  });
+}
+/* 网络恢复：还有未同步的改动就自动补传一次 */
+window.addEventListener("online", function(){
+  if(ghToken() && computeSyncDiff().dirty) scheduleAutoSync();
+});
+
 /* ---------- 登录：粘贴个人访问令牌（Personal Access Token） ----------
    之前的网页授权登录接口不支持浏览器跨域（没有 CORS 头），纯静态页根本调不通，所以改用令牌登录：
    用户在 GitHub 生成一个只授权 lure-tackle-manager 仓库、Contents 可读写的 fine-grained token，粘贴到弹窗里。
@@ -1188,27 +1242,52 @@ function logoutGitHub(){
   setGhToken("");
   syncState.user="";
   saveSyncState();
+  if(autoSyncTimer){ clearTimeout(autoSyncTimer); autoSyncTimer=null; } /* 退出登录后不再排自动同步 */
+  autoSyncQueued=false;
   refreshSyncUI();
   toast("已退出登录（本机清单还在，改动照样自动保存）");
 }
 
 /* ---------- 同步：拉远端 → 合并 → 提交 ---------- */
+/* 远端内容解不出来 = 这次同步直接失败，绝不当成空清单：
+   「远端读不到」和「远端真的是空清单」是两回事，后者只有文件里明明白白写着 items:[] 才算 */
+function parseRemoteItems(text){
+  var parsed=null;
+  try{ parsed=JSON.parse(text); }catch(e){ throw syncErr("远端 data.json 内容损坏，读不出来"); }
+  if(!parsed || !Array.isArray(parsed.items)) throw syncErr("远端 data.json 格式不对，读不出来");
+  return parsed.items.map(normalizeRemoteItem);
+}
 function ghGetRemoteData(){
   return fetch(GH_CONTENTS_API+"?ref=main", { headers:ghHeaders() }).then(function(r){
     if(r.status===404) return { items:[], sha:null };
     if(r.status===401) throw syncErr("unauthorized");
     if(!r.ok) throw syncErr("读取远端 data.json 失败（HTTP "+r.status+"）");
     return r.json().then(function(j){
-      var items=[];
-      try{
-        var parsed=JSON.parse(b64decode(j.content||""));
-        if(parsed && Array.isArray(parsed.items)) items=parsed.items;
-      }catch(e){}
-      return { items:items.map(normalizeRemoteItem), sha:(j && j.sha) || null };
+      var sha=(j && j.sha) || null;
+      var content=(j && typeof j.content==="string") ? j.content.replace(/\s/g,"") : "";
+      if(content) return { items:parseRemoteItems(b64decode(content)), sha:sha };
+      /* data.json 有 2 MB 多，超过 GitHub 内容接口 1 MB 的返回上限时，它只给 sha、不给内容
+         （content 为空）。以前的代码把空内容当成「远端是空清单」，合并时只剩本机改过的款，
+         没改过的全被丢掉——只剩 1 款（tb183）和清空两次事故都是这么来的。
+         现在改用 raw 格式把文件原文取回来；取不到、解不开就让这次同步直接失败，
+         绝不拿一个读不出来的「假远端」去合并。 */
+      var rawHeaders=ghHeaders(); rawHeaders["Accept"]="application/vnd.github.raw+json";
+      return fetch(GH_CONTENTS_API+"?ref=main", { headers:rawHeaders }).then(function(r2){
+        if(r2.status===401) throw syncErr("unauthorized");
+        if(!r2.ok) throw syncErr("读取远端 data.json 失败（HTTP "+r2.status+"）");
+        return r2.text().then(function(text){
+          if(!text) throw syncErr("读取远端 data.json 失败：文件内容取不回来");
+          return { items:parseRemoteItems(text), sha:sha };
+        });
+      });
     });
   });
 }
 function syncAttempt(retry, allowEmpty){
+  /* 记下这次同步开始那一刻的本机指纹：同步在途（拉远端+提交，来回要一两秒）期间用户可能又改了东西，
+     成功回来时要靠这份快照把在途改动认出来、叠回去，不能被 merged 盖掉（见下面成功分支） */
+  var flightBase={};
+  lures.forEach(function(l){ if(l && l.id) flightBase[l.id]=fingerprint(l); });
   return ghGetRemoteData().then(function(remote){
     var diff=computeSyncDiff();
     var changedSet={}, deletedSet={};
@@ -1222,6 +1301,20 @@ function syncAttempt(retry, allowEmpty){
     if(merged.length===0 && !allowEmpty && (remote.items.length>0 || seedSnapshot.length>0)){
       throw syncErr("emptyGuard");
     }
+    /* 同步保护（第二道）：合并结果比远端少一大截时同样绝不提交。
+       只拦 0 款拦不住「只剩 1 款」：合并后不到远端一半、或比远端少 5 款以上，
+       先取消这次同步、把款数变化写清楚提示用户，只有用户在确认框里明确点了
+       「仍要同步」才会带着 allowEmpty（放行标记）进来。自动同步走的也是这里，
+       它不带放行标记，所以自动同步永远推不出一个大幅缩水的清单，也不会弹窗。 */
+    if(!allowEmpty && remote.items.length>0 && merged.length<remote.items.length){
+      var lostCount=remote.items.length-merged.length;
+      if(lostCount>=5 || merged.length*2<remote.items.length){
+        var shrinkErr=syncErr("shrinkGuard");
+        shrinkErr.remoteCount=remote.items.length;
+        shrinkErr.mergedCount=merged.length;
+        throw shrinkErr;
+      }
+    }
     var payload={ version:1, updatedAt:new Date().toISOString(), items:packItemsShared(merged) };
     var body={ message:"同步渔具清单", content:b64encode(JSON.stringify(payload)), branch:"main" };
     if(remote.sha) body.sha=remote.sha;
@@ -1233,7 +1326,21 @@ function syncAttempt(retry, allowEmpty){
       }
       if(r.status===401) throw syncErr("unauthorized");
       if(!r.ok) throw syncErr("提交到 GitHub 失败（HTTP "+r.status+"）");
-      lures=merged;
+      /* 不能直接 lures=merged：merged 是算 diff 那一刻的清单，同步在途期间用户又改的、加的、删的都会被冲掉
+         （手动同步时窗口小不易撞上，自动同步后在途改动很常见，必须保住）。
+         以 merged 为底叠回在途改动：在途改过/新增的以本机现在的为准，在途删掉的不放回，远端独有的新款保留。
+         基准指纹仍按 merged（真正推上去的版本）记，在途改动自然留作「未同步」，排队的下一次自动同步会接着传。 */
+      var finalList=[], mergedIds={}, localNow={};
+      merged.forEach(function(m){ if(m && m.id) mergedIds[m.id]=true; });
+      lures.forEach(function(l){ if(l && l.id) localNow[l.id]=l; });
+      merged.forEach(function(m){
+        if(!m || !m.id) return;
+        var cur=localNow[m.id];
+        if(cur){ finalList.push( (m.id in flightBase && fingerprint(cur)===flightBase[m.id]) ? m : cur ); }
+        else if(!(m.id in flightBase)) finalList.push(m); /* 同步开始时本机没有、现在也没有 = 远端独有的新款，保留；在途被删掉的（开始时有、现在没了）不放回 */
+      });
+      lures.forEach(function(l){ if(l && l.id && !mergedIds[l.id]) finalList.push(l); }); /* 在途新增的款，merged 里没有，留在本机 */
+      lures=finalList;
       syncState.baseHashes={};
       merged.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
       syncState.deletedIds=[];
@@ -1249,12 +1356,15 @@ function syncAttempt(retry, allowEmpty){
 function doSync(allowEmpty){
   if(!ghToken()){ openTokenLogin(); return; }
   if(syncBusy) return;
+  if(autoSyncTimer){ clearTimeout(autoSyncTimer); autoSyncTimer=null; } /* 手动点同步就是立刻同步，待发的自动同步计时取消 */
   syncBusy=true;
   refreshSyncUI();
   syncAttempt(0, !!allowEmpty).then(function(){
     syncBusy=false; refreshSyncUI();
+    if(autoSyncQueued){ autoSyncQueued=false; scheduleAutoSync(); } /* 同步期间又改了东西：排一次自动同步接着传 */
   }).catch(function(e){
     syncBusy=false; refreshSyncUI();
+    if(autoSyncQueued){ autoSyncQueued=false; scheduleAutoSync(); }
     if(e && e.code==="emptyGuard"){
       /* 已取消同步、不发起提交：明确告诉用户原因，并给一个单独的确认框——
          只有用户在确认框里明确点「清空并同步」，空清单才允许同步上去 */
@@ -1265,6 +1375,18 @@ function doSync(allowEmpty){
       document.getElementById("confirmText").textContent="本机清单现在是空的（0 款）。如果继续同步，GitHub 上的清单也会被全部清空，这个操作不好恢复。只有你确实想清空时才继续。";
       var yesBtn=document.getElementById("confirmYesBtn"); yesBtn.textContent="清空并同步";
       yesBtn.onclick=function(){ closeModal("confirmModal"); doSync(true); };
+      document.getElementById("confirmModal").classList.add("open");
+    }
+    else if(e && e.code==="shrinkGuard"){
+      /* 已取消同步、不发起提交：把款数从多少变成多少写清楚，并给一个单独的确认框——
+         只有用户在确认框里明确点「仍要同步」，缩水这么多的清单才允许同步上去 */
+      var sMsg="同步后清单从 "+e.remoteCount+" 款变成 "+e.mergedCount+" 款，已取消同步，请先检查数据";
+      toast(sMsg);
+      var sSt=document.getElementById("syncStatusText"); if(sSt) sSt.textContent=sMsg;
+      var sCt=document.getElementById("confirmTitle"); if(sCt) sCt.textContent="清单会少很多款，确定继续？";
+      document.getElementById("confirmText").textContent="这次同步会把 GitHub 上的清单从 "+e.remoteCount+" 款变成 "+e.mergedCount+" 款，少了 "+(e.remoteCount-e.mergedCount)+" 款。这通常说明这台设备上的清单不完整（比如被异常清空过）。只有你确实删掉了这么多款、想让 GitHub 跟着删时才继续。";
+      var sYes=document.getElementById("confirmYesBtn"); sYes.textContent="仍要同步";
+      sYes.onclick=function(){ closeModal("confirmModal"); doSync(true); };
       document.getElementById("confirmModal").classList.add("open");
     }
     else if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); refreshSyncUI(); toast("GitHub 登录已失效，请重新点「☁️ 同步」登录"); }
@@ -1290,6 +1412,21 @@ function initSync(){
       if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
       return;
     }
+    /* 远端清单比本机/内置少一大截时（比如远端只剩 1 款、本机有 216 款），多半是远端被某次
+       异常同步推残了：绝不用它覆盖本机，也不能把基准指纹和删除记录换成残的，
+       不然下一次同步会把残缺当成事实。本机清单要是也只剩残缺的几款、且相对基准没有
+       未同步的真实改动（说明是上次被残远端带坏的），就回退到页面内置清单自愈。 */
+    var bestCount=Math.max(lures.length, seedSnapshot.length);
+    if(remote.length<bestCount && (bestCount-remote.length>=5 || remote.length*2<bestCount)){
+      if(lures.length<seedSnapshot.length && (seedSnapshot.length-lures.length>=5 || lures.length*2<seedSnapshot.length) && !computeSyncDiff().dirty){
+        lures=JSON.parse(JSON.stringify(seedSnapshot));
+        updateCoverStats();
+        render();
+      }
+      refreshSyncUI();
+      return;
+    }
+    if(syncState.lastSyncAt>=PAGE_T0){ refreshSyncUI(); return; } /* 本次打开页面后已经有一次同步成功了（多半是刚改完触发的自动同步）：以那次同步的结果为准，这次打开时的拉取可能还是旧文件，不能反过来把新改动盖掉 */
     if(lures.length>0 && computeSyncDiff().dirty){ refreshSyncUI(); return; } /* 本机有未同步的改动：以本机为准，不被远端覆盖；本机是空清单时不算数，直接用远端恢复 */
     lures=remote;
     syncState.baseHashes={};
