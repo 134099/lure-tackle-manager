@@ -571,9 +571,9 @@ function persist(){
     /* 容量实在不够时，所有内嵌图片都只记标记再存一次，至少保住数量和状态 */
     try{ window.localStorage.setItem(STORE_KEY, JSON.stringify({ v:1, savedAt:Date.now(), baseIds:seedIds, lures:pack(true) })); }catch(e2){}
   }
-  /* 改动已存进本机：顺手排一次自动同步（数量、挂底、新增、编辑、删除、导入都走 render→persist 这条路）。
-     scheduleAutoSync 定义在后面的 GitHub 同步一节：没登录时它什么都不排；已登录时防抖 4 秒，
-     连续改动合并成一次上传，不用再手动点「☁️ 同步」。 */
+  /* 改动已存进本机：顺手立刻触发一次自动同步（数量、挂底、新增、编辑、删除、导入都走 render→persist 这条路）。
+     scheduleAutoSync 定义在后面的 GitHub 同步一节：没登录时它什么都不做；已登录时不等计时、立刻同步，
+     上一次同步还在路上时新改动排队，这次完成立刻接着传，不用再手动点「☁️ 同步」。 */
   if(typeof scheduleAutoSync==="function") scheduleAutoSync();
 }
 if (window.__LURE_IMG_DATA__) {
@@ -1129,27 +1129,21 @@ function refreshSyncUI(){
   txt.textContent=parts.join(" · ");
 }
 
-/* ---------- 自动同步：改完不用手点，停稳 4 秒自己上传 ----------
+/* ---------- 自动同步：改完立刻自己上传，不等计时 ----------
    persist()（所有本地改动的统一入口）每次存完本机都会调 scheduleAutoSync()：
-   - 没登录（没存令牌）：什么都不排，只做本机自动保存，等用户登录后自动同步接手；
-   - 已登录：重置一个 4 秒防抖计时，期间又有新改动就重新计时，停稳了才同步一次，
-     连续多次改动合并成一次上传，不会每次改动都发请求；
-   - 同步进行中又来了新改动：记一笔 queued，这次同步完再排下一次，不丢改动。
+   - 没登录（没存令牌）：什么都不做，只做本机自动保存，等用户登录后自动同步接手；
+   - 已登录：立刻发起同步，不设任何等待计时，改完就传；
+   - 同步进行中又来了新改动：记一笔 queued，这次同步一完成立刻接着同步下一次，不等、不丢改动；
+     同步在途期间的改动本来就被 syncAttempt 的在途保护保住、留在「未同步」里，排队的下一次会把它们传上去。
    自动同步失败（没网、冲突、令牌失效、空清单保护拦下）一律不弹窗、不打断用户：
    状态行回到「有未同步的改动」+ 同步按钮小红点，等网络恢复（online 事件）或下一次改动时自动重试。
    合并规则和空清单保护都复用手动同步的 syncAttempt，一点没变。 */
-var AUTO_SYNC_DELAY = 4000;
-var autoSyncTimer = null;
 var autoSyncQueued = false;
 var PAGE_T0 = Date.now(); /* 本次打开页面的时刻：initSync 用它判断「这次拉取之前是否已经同步成功过」 */
 function scheduleAutoSync(){
   if(!ghToken()) return;
   if(syncBusy){ autoSyncQueued = true; return; }
-  if(autoSyncTimer) clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(function(){
-    autoSyncTimer = null;
-    autoSyncNow();
-  }, AUTO_SYNC_DELAY);
+  autoSyncNow();
 }
 function autoSyncNow(){
   if(!ghToken() || syncBusy) return;
@@ -1242,8 +1236,7 @@ function logoutGitHub(){
   setGhToken("");
   syncState.user="";
   saveSyncState();
-  if(autoSyncTimer){ clearTimeout(autoSyncTimer); autoSyncTimer=null; } /* 退出登录后不再排自动同步 */
-  autoSyncQueued=false;
+  autoSyncQueued=false; /* 退出登录后排队的自动同步也一并取消 */
   refreshSyncUI();
   toast("已退出登录（本机清单还在，改动照样自动保存）");
 }
@@ -1315,6 +1308,12 @@ function syncAttempt(retry, allowEmpty){
         throw shrinkErr;
       }
     }
+    /* 在打包这一刻就把 merged 每款的指纹定格下来：merged 里装的是本机条目的活引用，
+       同步在途期间用户再改同一款，活引用会跟着变；要是等提交成功回来才现算指纹，
+       基准会被在途改动「追上」，那笔改动就被误判成已同步、再也不会补传（PUT 里其实还是旧值）。
+       指纹是字符串快照，现在算好存着，成功回来时用它记基准，在途改动自然留作「未同步」。 */
+    var mergedFp={};
+    merged.forEach(function(l){ if(l && l.id) mergedFp[l.id]=fingerprint(l); });
     var payload={ version:1, updatedAt:new Date().toISOString(), items:packItemsShared(merged) };
     var body={ message:"同步渔具清单", content:b64encode(JSON.stringify(payload)), branch:"main" };
     if(remote.sha) body.sha=remote.sha;
@@ -1342,7 +1341,7 @@ function syncAttempt(retry, allowEmpty){
       lures.forEach(function(l){ if(l && l.id && !mergedIds[l.id]) finalList.push(l); }); /* 在途新增的款，merged 里没有，留在本机 */
       lures=finalList;
       syncState.baseHashes={};
-      merged.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
+      Object.keys(mergedFp).forEach(function(id){ syncState.baseHashes[id]=mergedFp[id]; }); /* 用打包那一刻定格的指纹，不现算活引用的指纹 */
       syncState.deletedIds=[];
       syncState.hasBase=true;
       syncState.lastSyncAt=Date.now();
@@ -1356,8 +1355,7 @@ function syncAttempt(retry, allowEmpty){
 function doSync(allowEmpty){
   if(!ghToken()){ openTokenLogin(); return; }
   if(syncBusy) return;
-  if(autoSyncTimer){ clearTimeout(autoSyncTimer); autoSyncTimer=null; } /* 手动点同步就是立刻同步，待发的自动同步计时取消 */
-  syncBusy=true;
+  syncBusy=true; /* 手动点同步同样立刻同步；自动同步是即时触发的，没有待发的计时要取消 */
   refreshSyncUI();
   syncAttempt(0, !!allowEmpty).then(function(){
     syncBusy=false; refreshSyncUI();
