@@ -429,7 +429,7 @@ function render(){
   document.getElementById("sTotal").textContent=totalQty;
   document.getElementById("sAvail").textContent=avail;
   document.getElementById("sBoxes").textContent=Object.keys(boxSet).length;
-  document.getElementById("sValue").textContent=money(0);
+  document.getElementById("sValue").textContent=money(value);
   document.getElementById("sLost").textContent=lostStyles;
   updateCoverStats();
 
@@ -518,7 +518,7 @@ function updateCoverStats(){
   var a=document.getElementById("cStyles"), b=document.getElementById("cTotal"), v=document.getElementById("cValue");
   if(a) a.textContent=lures.length;
   if(b) b.textContent=total;
-  if(v) v.textContent=money(0);
+  if(v) v.textContent=money(value);
 }
 
 render();
