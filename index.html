@@ -222,8 +222,8 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .detail-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .detail-list div{background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px}
 .detail-list div span{display:block;color:var(--muted);font-size:11px;font-weight:700}
-.toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,80px);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;transition:.25s;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
-.toast.show{transform:translate(-50%,0)}
+.toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,calc(100% + 100px));opacity:0;visibility:hidden;pointer-events:none;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;transition:transform .25s ease,opacity .25s ease,visibility 0s linear .25s;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .25s ease,opacity .25s ease,visibility 0s}
 .hidden-input{display:none}
 .footer-note{margin-top:26px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
 
@@ -612,7 +612,33 @@ function cdnBase(u){ return u.replace(/_\d+x\d+\.jpg$/,""); }
 function thumbUrl(u,w){ if(!isCdn(u)) return u; return cdnBase(u)+"_"+w+"x"+w+".jpg"; }
 function fullUrl(u){ if(!isCdn(u)) return u; var b=cdnBase(u); return /\.png$/i.test(b) ? b+"_800x800.jpg" : u; }
 function imgFallback(el){ if(el.dataset.fb){ el.style.display="none"; return; } el.dataset.fb="1"; el.removeAttribute("srcset"); var f=el.getAttribute("data-full"); if(f && el.src!==f){ el.src=f; } else { el.style.display="none"; } }
-function toast(msg){ var t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},2600); }
+/* 提示（toast）：显示 3 秒后自动消失。三件事一起保证它不会常驻在屏幕上：
+   1) 计时器全页共用一个：新提示进来先清掉旧计时，永远从最后一次显示重新算 3 秒，
+      不会出现旧计时把新提示提前关掉、或计时叠加的乱象；
+   2) 隐藏位置按「自身高度 + 100px」算（见 .toast 的 CSS），再远也滑得出屏幕，
+      同时 opacity/visibility 一起关——以前只下滑 80px，提示条比 80px 高时大半截还留在屏幕里；
+   3) iOS 上页面切到后台时 setTimeout 可能被挂起甚至丢弃，切回页面时按到期时间再检查一次，
+      过期了立刻收起，不会一直挂着。 */
+var toastTimer=null, toastHideAt=0;
+function toast(msg){
+  var t=document.getElementById("toast"); if(!t) return;
+  t.textContent=msg;
+  t.classList.add("show");
+  if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+  toastHideAt=Date.now()+3000;
+  toastTimer=setTimeout(hideToast,3000);
+}
+function hideToast(){
+  var t=document.getElementById("toast"); if(t) t.classList.remove("show");
+  if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+  toastHideAt=0;
+}
+function checkToastExpiry(){
+  var t=document.getElementById("toast");
+  if(t && t.classList.contains("show") && toastHideAt && Date.now()>=toastHideAt) hideToast();
+}
+document.addEventListener("visibilitychange",function(){ if(!document.hidden) checkToastExpiry(); });
+window.addEventListener("pageshow",checkToastExpiry);
 function isLow(l){ return l.status==="正常" && Number(l.qty)===1; }
 function statusLabel(l){ if(l.status!=="正常") return l.status; if(Number(l.qty)<=0) return "无库存"; if(isLow(l)) return "低库存"; return "正常"; }
 function statusClass(l){ if(l.status==="已挂底"||l.status==="已遗失") return "lost"; if(l.status==="已损坏") return "broken"; if(isLow(l)||Number(l.qty)<=0) return "low"; return ""; }
@@ -856,6 +882,9 @@ function setExportCollapsed(cloneRoot){
   var sModal=cloneRoot.querySelector("#syncModal"); if(sModal) sModal.classList.remove("open");
   var sTok=cloneRoot.querySelector("#syncTokenInput"); if(sTok) sTok.value="";
   var sMt=cloneRoot.querySelector("#syncModalText"); if(sMt) sMt.textContent="";
+  /* 导出的文件里不能带上正显示着的提示：克隆的是当前 DOM，提示条会连文字带 show 类一起被打包，
+     而新文件打开时没有给它排消失计时，会一直停在屏幕上（同步成功提示就是这样被带出去的） */
+  var tst=cloneRoot.querySelector("#toast"); if(tst){ tst.classList.remove("show"); tst.textContent=""; }
 }
 
 /* EXPORT / IMPORT */
@@ -973,9 +1002,16 @@ function importFile(ev){
       if(!Array.isArray(imported)) throw new Error("bad");
       imported.forEach(function(l){ if(!l.id) l.id=uid(); if(!l.createdAt) l.createdAt=Date.now(); if(TYPES.indexOf(l.type)<0) l.type="其他"; if(!l.status) l.status="正常"; });
       if(imported.length===0){ toast("这个文件里没有读到假饵记录"); return; }
-      lures=imported.concat(lures);
+      /* 按编号去重：备份里已经在本机清单里的款跳过，不重复导入。
+         以前是不分青红皂白整份拼进来，在有数据的页面上恢复一次备份就会翻倍，
+         还会出现两条同编号的记录（改数量、删改都会认错条）。CSV 行没有编号、导入时现编，
+         不受影响，照常当新款加进来。 */
+      var existingIds={}; lures.forEach(function(l){ if(l.id) existingIds[l.id]=true; });
+      var fresh=imported.filter(function(l){ if(existingIds[l.id]) return false; existingIds[l.id]=true; return true; });
+      if(fresh.length===0){ toast("这个文件里的款都已经有了，没有重复导入"); return; }
+      lures=fresh.concat(lures);
       closeExport();
-      render(); toast("已导入 "+imported.length+" 款假饵，已自动保存");
+      render(); toast("已导入 "+fresh.length+" 款假饵，已自动保存");
     }catch(e){ toast("导入失败：文件格式不对，请选之前导出的 JSON 或 CSV"); }
   };
   reader.readAsText(file);
