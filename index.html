@@ -1139,7 +1139,6 @@ function refreshSyncUI(){
    状态行回到「有未同步的改动」+ 同步按钮小红点，等网络恢复（online 事件）或下一次改动时自动重试。
    合并规则和空清单保护都复用手动同步的 syncAttempt，一点没变。 */
 var autoSyncQueued = false;
-var PAGE_T0 = Date.now(); /* 本次打开页面的时刻：initSync 用它判断「这次拉取之前是否已经同步成功过」 */
 function scheduleAutoSync(){
   if(!ghToken()) return;
   if(syncBusy){ autoSyncQueued = true; return; }
@@ -1394,52 +1393,112 @@ function doSync(allowEmpty){
   });
 }
 
-/* ---------- 打开页面先拉一次远端 data.json ---------- */
-function initSync(){
-  refreshSyncUI();
-  if(!window.fetch) return;
-  fetch("data.json", { cache:"no-store" }).then(function(r){
+/* ---------- 每次打开 / 回到页面都重新拉最新库存 ----------
+   目标：不管手机还是 iPad，每次点链接打开、刷新、或从后台切回这个页面，都重新读 GitHub 上的
+   最新清单，两台设备看到的一样。以前的做法有两个毛病，正是「iPad 已上传 351、手机刷新还是 347」的原因：
+   ① 只用 cache:"no-store" 拉 data.json——手机浏览器和 GitHub Pages 的 CDN 仍可能把几分钟前的
+      旧文件给回来，刷新了也白刷新；
+   ② 本机只要有一处没同步的改动，拉回来的远端新数据就被整份丢掉、永不更新，本机永远停在旧数。
+   现在改成三层：
+   1) 已登录时优先走 GitHub 官方接口读 data.json（接口不经过 Pages 缓存，读到的永远是刚上传的那份）；
+      没登录或接口读不到时，退回拉 data.json，但地址每次带一个不一样的随机参数（?ts=时间-随机数）
+      并配 cache:"no-store"——缓存是按完整地址存的，地址每次不同就命不中旧缓存，拿到的也是最新文件。
+   2) 拉回来不直接覆盖本机，而是按同步的同一套合并规则（mergeForSync）并进来：远端的新改动、新款、
+      远端删掉的款都生效；本机还没同步的改动（改数量、挂底、删除）保留下来、继续标「未同步」，
+      render 时的自动同步会把它们接着传上去。谁最后改的谁生效，另一台下次打开就是最新的。
+   3) 老保护一条不少：远端是空清单、或远端比本机少一大截（多半是被异常同步推残了）时绝不用它覆盖本机，
+      本机被带残时仍回退内置清单自愈。拉取期间刚有一次同步成功的话，刚拉的可能是同步前的旧文件，
+      不采用、立刻重新拉一次最新的。 */
+var lastPullAt = 0;
+function freshDataJsonUrl(){
+  return "data.json?ts=" + Date.now() + "-" + Math.random().toString(36).slice(2,8);
+}
+function fetchLatestViaPages(){
+  return fetch(freshDataJsonUrl(), { cache:"no-store" }).then(function(r){
     if(!r.ok) throw new Error("no data.json");
     return r.json();
   }).then(function(data){
-    if(!data || !Array.isArray(data.items)) return;
-    var remote=data.items.map(normalizeRemoteItem);
-    if(remote.length===0){
-      /* 远端 data.json 是空清单（可能正是一次异常同步清掉的）：绝不用空清单覆盖本机；
-         本机万一也是空的，回退到页面内置清单，页面不能打开成 0 款 */
-      if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
-      return;
+    if(!data || !Array.isArray(data.items)) throw new Error("bad data.json");
+    return data.items.map(normalizeRemoteItem);
+  });
+}
+function fetchLatestRemote(){
+  if(ghToken()){
+    return ghGetRemoteData().then(function(r){ return r.items; }).catch(function(){
+      /* 接口读不到（没网、令牌失效等）：退回带随机参数的 data.json，仓库是公开的一样能读到最新 */
+      return fetchLatestViaPages();
+    });
+  }
+  return fetchLatestViaPages();
+}
+function anyModalOpen(){
+  return document.querySelectorAll(".modal.open").length>0;
+}
+function applyRemoteLatest(remote){
+  if(!remote || remote.length===0){
+    /* 远端 data.json 是空清单（可能正是一次异常同步清掉的）：绝不用空清单覆盖本机；
+       本机万一也是空的，回退到页面内置清单，页面不能打开成 0 款 */
+    if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
+    return;
+  }
+  /* 远端清单比本机/内置少一大截时（比如远端只剩 1 款、本机有 216 款），多半是远端被某次
+     异常同步推残了：绝不用它覆盖本机，也不能把基准指纹和删除记录换成残的，
+     不然下一次同步会把残缺当成事实。本机清单要是也只剩残缺的几款、且相对基准没有
+     未同步的真实改动（说明是上次被残远端带坏的），就回退到页面内置清单自愈。 */
+  var bestCount=Math.max(lures.length, seedSnapshot.length);
+  if(remote.length<bestCount && (bestCount-remote.length>=5 || remote.length*2<bestCount)){
+    if(lures.length<seedSnapshot.length && (seedSnapshot.length-lures.length>=5 || lures.length*2<seedSnapshot.length) && !computeSyncDiff().dirty){
+      lures=JSON.parse(JSON.stringify(seedSnapshot));
+      updateCoverStats();
+      render();
     }
-    /* 远端清单比本机/内置少一大截时（比如远端只剩 1 款、本机有 216 款），多半是远端被某次
-       异常同步推残了：绝不用它覆盖本机，也不能把基准指纹和删除记录换成残的，
-       不然下一次同步会把残缺当成事实。本机清单要是也只剩残缺的几款、且相对基准没有
-       未同步的真实改动（说明是上次被残远端带坏的），就回退到页面内置清单自愈。 */
-    var bestCount=Math.max(lures.length, seedSnapshot.length);
-    if(remote.length<bestCount && (bestCount-remote.length>=5 || remote.length*2<bestCount)){
-      if(lures.length<seedSnapshot.length && (seedSnapshot.length-lures.length>=5 || lures.length*2<seedSnapshot.length) && !computeSyncDiff().dirty){
-        lures=JSON.parse(JSON.stringify(seedSnapshot));
-        updateCoverStats();
-        render();
-      }
-      refreshSyncUI();
-      return;
-    }
-    if(syncState.lastSyncAt>=PAGE_T0){ refreshSyncUI(); return; } /* 本次打开页面后已经有一次同步成功了（多半是刚改完触发的自动同步）：以那次同步的结果为准，这次打开时的拉取可能还是旧文件，不能反过来把新改动盖掉 */
-    if(lures.length>0 && computeSyncDiff().dirty){ refreshSyncUI(); return; } /* 本机有未同步的改动：以本机为准，不被远端覆盖；本机是空清单时不算数，直接用远端恢复 */
-    lures=remote;
-    syncState.baseHashes={};
-    remote.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
-    syncState.deletedIds=[];
-    syncState.hasBase=true;
-    saveSyncState();
-    updateCoverStats();
-    render();
+    refreshSyncUI();
+    return;
+  }
+  /* 合并而不是二选一：远端为底，本机改过的款（含新增）以本机为准、本机删掉的去掉，
+     本机没动过的款一律用远端最新值——本机有未同步改动时远端的新数据照样进来，不再被整份丢掉 */
+  var diff=computeSyncDiff();
+  var changedSet={}, deletedSet={};
+  diff.changed.forEach(function(id){ changedSet[id]=true; });
+  diff.deleted.forEach(function(id){ deletedSet[id]=true; });
+  var merged=mergeForSync(remote, lures, changedSet, deletedSet);
+  if(merged.length===0 && seedSnapshot.length>0){ refreshSyncUI(); return; } /* 合并出空清单只可能是异常，绝不采用 */
+  lures=merged;
+  /* 基准指纹换成这次远端的：没动过的款从此和远端一致、不再误报未同步；
+     本机改过的款相对新基准仍算未同步（红点保留），等自动同步把它们传上去后自然对齐 */
+  syncState.baseHashes={};
+  remote.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
+  syncState.deletedIds=diff.deleted.slice();
+  syncState.hasBase=true;
+  saveSyncState();
+  updateCoverStats();
+  render(); /* render 里的 persist 会把合并结果存进本机，并对仍未同步的本机改动触发自动同步 */
+}
+function pullLatest(force){
+  if(!window.fetch) return;
+  if(syncBusy) return; /* 正在同步就别抢：同步本身就会拉远端合并，完了状态就是最新的 */
+  var now=Date.now();
+  if(!force && now-lastPullAt<10000) return; /* 切回页面触发的拉取最多 10 秒一次，防抖 */
+  lastPullAt=now;
+  var syncAtStart=syncState.lastSyncAt;
+  fetchLatestRemote().then(function(remote){
+    if(syncState.lastSyncAt!==syncAtStart){ lastPullAt=0; pullLatest(true); return; } /* 拉取期间刚同步成功过：手里这份可能是同步前的旧文件，丢掉重拉 */
+    applyRemoteLatest(remote);
   }).catch(function(){
     /* 离线、拉不到 data.json、或用导出的单文件打开时没有 data.json：走本机存档/内置清单的老路，不报错；
        本机万一是空的（异常存档），回退到页面内置清单，绝不初始化成空清单 */
     if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
   });
 }
+function initSync(){
+  refreshSyncUI();
+  pullLatest(true);
+}
+/* 从后台切回页面、或点主屏幕图标重新打开时也重新拉最新：iOS 经常是恢复内存里的旧页面、
+   根本不重新加载，不补这一下的话切回来看到的还是上次的库存。弹窗开着（正在编辑/看详情）时不拉，
+   免得数据在手底下换掉；同步进行中 pullLatest 自己会跳过。 */
+window.addEventListener("pageshow", function(e){ if(e.persisted && !anyModalOpen()) pullLatest(false); });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden && !anyModalOpen()) pullLatest(false); });
 
 updateCoverStats();
 render();
