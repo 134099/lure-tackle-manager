@@ -300,14 +300,20 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 .btn-light{background:rgba(22,36,31,.30)}
 .hero{background:rgba(7,40,34,.46)}
 @media print{.cover,.hero-img,.back-top,.toolbar,.card-actions,.hero-actions{display:none!important}.grid{grid-template-columns:1fr 1fr}}
-/* GITHUB SYNC — 同步按钮上的未同步小红点、按钮下方的状态行、设备授权验证码弹窗 */
+/* GITHUB SYNC — 同步按钮上的未同步小红点、按钮下方的状态行、令牌登录弹窗 */
 #syncBtn{position:relative}
 .sync-dot{display:none;width:9px;height:9px;border-radius:50%;background:#ff5a4d;position:absolute;top:6px;right:8px;box-shadow:0 0 0 2px rgba(10,36,32,.55)}
 .sync-line{margin-top:10px;font-size:13px;color:#9fc2b6;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .sync-logout{background:none;border:0;color:#c7ddd5;text-decoration:underline;font-size:13px;padding:2px 4px;min-height:0}
 .sync-logout:hover{color:#fff}
-.sync-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:40px;font-weight:900;letter-spacing:.16em;text-align:center;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:16px 8px;margin:10px 0 4px;color:var(--ink)}
-@media(max-width:640px){.hero-actions{flex-wrap:wrap}.sync-code{font-size:30px;letter-spacing:.1em}}
+.sync-token-field{margin-top:12px}
+.sync-msg{min-height:20px;font-size:13px;color:#ffb4a8;margin:10px 0 0}
+.sync-msg:empty{min-height:0;margin:0}
+.sync-steps{margin-top:14px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.65;color:var(--muted)}
+.sync-steps p{margin:0 0 4px;font-weight:700;color:var(--ink)}
+.sync-steps ol{margin:0;padding-left:20px}
+.sync-steps b{color:var(--ink)}
+@media(max-width:640px){.hero-actions{flex-wrap:wrap}}
 @media print{.sync-line{display:none!important}}
 </style>
 </head>
@@ -475,18 +481,29 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
   </div>
 </div>
 
-<!-- GITHUB SYNC LOGIN — 设备授权流程：显示验证码，用户去 GitHub 页面输入授权 -->
+<!-- GITHUB SYNC LOGIN — 令牌登录：粘贴个人访问令牌（Personal Access Token），验证后只存本机 localStorage -->
 <div class="modal" id="syncModal" role="dialog" aria-modal="true">
   <div class="sheet" style="max-width:440px">
     <h2>登录 GitHub 同步</h2>
-    <p id="syncModalText">正在向 GitHub 申请验证码…</p>
-    <div class="sync-code" id="syncCode" style="display:none"></div>
-    <div class="sheet-actions" style="justify-content:center">
-      <a class="btn btn-primary" id="syncGoBtn" href="https://github.com/login/device" target="_blank" rel="noopener" style="display:none">去 GitHub 输入验证码</a>
+    <p>把 GitHub 个人访问令牌粘贴进来，验证通过就能同步了。令牌只保存在这台设备的浏览器里，同步时只发给 GitHub 官方接口，不会出现在导出的文件里。</p>
+    <label class="field sync-token-field">个人访问令牌（Token）
+      <input id="syncTokenInput" type="password" placeholder="粘贴令牌，如 github_pat_ 开头的一串" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </label>
+    <p class="sync-msg" id="syncModalText" role="alert"></p>
+    <div class="sync-steps">
+      <p>还没有令牌？在 GitHub 里生成一个（只做一次）：</p>
+      <ol>
+        <li>打开 GitHub，点右上角头像 → <b>Settings</b></li>
+        <li>左侧最下方 <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b></li>
+        <li>点 <b>Generate new token</b>，名字随便填，过期时间选长一点</li>
+        <li>Repository access 选 <b>Only select repositories</b>，只勾 <b>lure-tackle-manager</b> 这一个仓库</li>
+        <li>Permissions 里把 <b>Contents</b> 设为 <b>Read and write</b></li>
+        <li>点生成，把令牌复制回来粘贴到上面</li>
+      </ol>
     </div>
-    <p id="syncPollHint" style="text-align:center;color:var(--muted);font-size:13px;margin:10px 0 0"></p>
     <div class="sheet-actions">
       <button type="button" class="btn btn-light" onclick="cancelLogin()">取消</button>
+      <button type="button" class="btn btn-primary" id="syncLoginBtn" onclick="submitTokenLogin()">保存并登录</button>
     </div>
   </div>
 </div>
@@ -822,15 +839,13 @@ function setExportCollapsed(cloneRoot){
   /* 导出的文件打开时也要先显示封面：把封面恢复成未进入状态 */
   var cov=cloneRoot.querySelector("#enterCover"); if(cov){ cov.classList.remove("hide"); cov.style.removeProperty("display"); }
   var cbody=cloneRoot.querySelector("body"); if(cbody) cbody.classList.add("cover-lock");
-  /* 导出的文件里同步状态回到未登录：验证码、登录名、红点都不带出去（token 只存 localStorage，从不进页面 DOM） */
-  var sCode=cloneRoot.querySelector("#syncCode"); if(sCode){ sCode.textContent=""; sCode.style.display="none"; }
+  /* 导出的文件里同步状态回到未登录：登录名、红点都不带出去；令牌输入框清空（token 只存 localStorage，从不进页面 DOM） */
   var sTxt=cloneRoot.querySelector("#syncStatusText"); if(sTxt) sTxt.textContent="未登录";
   var sDot=cloneRoot.querySelector("#syncDot"); if(sDot) sDot.style.display="none";
   var sOut=cloneRoot.querySelector("#syncLogout"); if(sOut) sOut.style.display="none";
   var sModal=cloneRoot.querySelector("#syncModal"); if(sModal) sModal.classList.remove("open");
-  var sHint=cloneRoot.querySelector("#syncPollHint"); if(sHint) sHint.textContent="";
-  var sGo=cloneRoot.querySelector("#syncGoBtn"); if(sGo) sGo.style.display="none";
-  var sMt=cloneRoot.querySelector("#syncModalText"); if(sMt) sMt.textContent="正在向 GitHub 申请验证码…";
+  var sTok=cloneRoot.querySelector("#syncTokenInput"); if(sTok) sTok.value="";
+  var sMt=cloneRoot.querySelector("#syncModalText"); if(sMt) sMt.textContent="";
 }
 
 /* EXPORT / IMPORT */
@@ -958,9 +973,9 @@ function importFile(ev){
 
 /* ================= GITHUB SYNC =================
    本机自动保存（persist）之外，再把改动推到 GitHub 仓库 134099/lure-tackle-manager 的 data.json。
-   登录走 GitHub 设备授权流程（Device Flow）：页面里只有公开的 Client ID，没有 Client Secret，也不向用户要密码。
-   access_token 只存本机 localStorage 的单独 key（TOKEN_KEY），绝不写进页面 DOM 或导出的 HTML。 */
-var GH_CLIENT_ID = "Ov23liiSo1I253mImiRa";
+   登录走个人访问令牌（Personal Access Token）：之前的网页授权登录接口不支持浏览器跨域，静态页走不通。
+   令牌只存本机 localStorage 的单独 key（TOKEN_KEY），只发给 api.github.com，绝不写进页面 DOM 或导出的 HTML。 */
+var GH_REPO_API = "https://api.github.com/repos/134099/lure-tackle-manager";
 var GH_CONTENTS_API = "https://api.github.com/repos/134099/lure-tackle-manager/contents/data.json";
 var TOKEN_KEY = "lureTackleBox.ghToken.v1";
 var SYNC_KEY = "lureTackleBox.sync.v1";
@@ -1104,98 +1119,66 @@ function refreshSyncUI(){
   txt.textContent=parts.join(" · ");
 }
 
-/* ---------- 登录：GitHub 设备授权流程 ---------- */
-var loginPoll=null;
+/* ---------- 登录：粘贴个人访问令牌（Personal Access Token） ----------
+   之前的网页授权登录接口不支持浏览器跨域（没有 CORS 头），纯静态页根本调不通，所以改用令牌登录：
+   用户在 GitHub 生成一个只授权 lure-tackle-manager 仓库、Contents 可读写的 fine-grained token，粘贴到弹窗里。
+   验证和同步都只走 api.github.com（支持浏览器跨域）；令牌只存本机 localStorage 的 TOKEN_KEY。 */
 function setSyncModalText(t){ var el=document.getElementById("syncModalText"); if(el) el.textContent=t; }
-function setSyncHint(t){ var el=document.getElementById("syncPollHint"); if(el) el.textContent=t; }
-function formBody(obj){ return Object.keys(obj).map(function(k){ return encodeURIComponent(k)+"="+encodeURIComponent(obj[k]); }).join("&"); }
-function ghJson(url, opts){
-  return fetch(url, opts).then(function(r){ return r.json().catch(function(){ return {}; }); });
-}
 function onSyncButton(){
   if(syncBusy) return;
   if(!window.fetch){ toast("当前浏览器不支持同步功能"); return; }
-  if(loginPoll){ document.getElementById("syncModal").classList.add("open"); return; }
-  if(!ghToken()) startDeviceLogin();
+  if(!ghToken()) openTokenLogin();
   else doSync();
 }
-function startDeviceLogin(){
-  var codeEl=document.getElementById("syncCode"); if(codeEl){ codeEl.textContent=""; codeEl.style.display="none"; }
-  var go=document.getElementById("syncGoBtn"); if(go) go.style.display="none";
-  setSyncModalText("正在向 GitHub 申请验证码…");
-  setSyncHint("");
+function openTokenLogin(){
+  var inp=document.getElementById("syncTokenInput"); if(inp) inp.value="";
+  var btn=document.getElementById("syncLoginBtn"); if(btn){ btn.disabled=false; btn.textContent="保存并登录"; }
+  setSyncModalText("");
   document.getElementById("syncModal").classList.add("open");
-  ghJson("https://github.com/login/device/code", {
-    method:"POST",
-    headers:{ "Accept":"application/json", "Content-Type":"application/x-www-form-urlencoded" },
-    body:formBody({ client_id:GH_CLIENT_ID, scope:"repo" })
-  }).then(function(d){
-    if(!d || !d.device_code || !d.user_code) throw new Error("GitHub 没有返回验证码");
-    var c=document.getElementById("syncCode"); if(c){ c.textContent=d.user_code; c.style.display="block"; }
-    setSyncModalText("在 GitHub 页面输入这个验证码，授权「路亚渔具管理同步」：");
-    var g=document.getElementById("syncGoBtn"); if(g) g.style.display="inline-flex";
-    setSyncHint("正在等你在 GitHub 上完成授权…（验证码约 "+Math.max(1,Math.round((d.expires_in||900)/60))+" 分钟内有效）");
-    pollDeviceToken(d.device_code, Math.max(1,d.interval||5), Date.now()+((d.expires_in||900)*1000));
-  }).catch(function(e){
-    setSyncModalText("申请验证码失败："+errText(e));
-    setSyncHint("检查一下网络，关掉这个弹窗后重新点「☁️ 同步」。");
-  });
 }
-function pollDeviceToken(deviceCode, intervalSec, deadline){
-  cancelLoginPoll();
-  var state={ cancelled:false, timer:null };
-  loginPoll=state;
-  var delay=intervalSec*1000;
-  function step(){
-    if(state.cancelled) return;
-    if(Date.now()>deadline){ loginPoll=null; setSyncModalText("验证码过期了。"); setSyncHint("关掉弹窗，重新点「☁️ 同步」获取新验证码。"); return; }
-    state.timer=setTimeout(function(){
-      if(state.cancelled) return;
-      ghJson("https://github.com/login/oauth/access_token", {
-        method:"POST",
-        headers:{ "Accept":"application/json", "Content-Type":"application/x-www-form-urlencoded" },
-        body:formBody({ client_id:GH_CLIENT_ID, device_code:deviceCode, grant_type:"urn:ietf:params:oauth:grant-type:device_code" })
-      }).then(function(d){
-        if(state.cancelled) return;
-        if(d && d.access_token){ loginPoll=null; setGhToken(d.access_token); finishLogin(); return; }
-        var err=(d && d.error) || "";
-        if(err==="authorization_pending"){ step(); }
-        else if(err==="slow_down"){ delay+=5000; step(); }
-        else if(err==="expired_token"){ loginPoll=null; setSyncModalText("验证码过期了。"); setSyncHint("关掉弹窗，重新点「☁️ 同步」获取新验证码。"); }
-        else if(err==="access_denied"){ loginPoll=null; setSyncModalText("你取消了授权，这次没有登录。"); setSyncHint("想同步时再点「☁️ 同步」重新登录。"); }
-        else { loginPoll=null; setSyncModalText("登录失败："+(err||"未知错误")); setSyncHint("关掉弹窗后重试。"); }
-      }).catch(function(){
-        if(state.cancelled) return;
-        setSyncHint("网络有点问题，正在自动重试…");
-        step();
-      });
-    }, delay);
-  }
-  step();
-}
-function cancelLoginPoll(){ if(loginPoll){ loginPoll.cancelled=true; if(loginPoll.timer) clearTimeout(loginPoll.timer); loginPoll=null; } }
-function cancelLogin(){ cancelLoginPoll(); closeModal("syncModal"); }
-function finishLogin(){
-  fetch("https://api.github.com/user", { headers:ghHeaders() }).then(function(r){
-    if(r.status===401) throw syncErr("unauthorized");
-    if(!r.ok) throw syncErr("验证登录失败（HTTP "+r.status+"）");
+function cancelLogin(){ closeModal("syncModal"); }
+function submitTokenLogin(){
+  var inp=document.getElementById("syncTokenInput");
+  var token=(inp && inp.value ? inp.value : "").replace(/\s+/g,"");
+  if(!token){ setSyncModalText("先把令牌粘贴到上面的输入框里，再点「保存并登录」。"); return; }
+  var btn=document.getElementById("syncLoginBtn"); if(btn){ btn.disabled=true; btn.textContent="验证中…"; }
+  setSyncModalText("正在验证令牌…");
+  var headers={ "Authorization":"Bearer "+token, "Accept":"application/vnd.github+json" };
+  var userInfo=null;
+  fetch("https://api.github.com/user", { headers:headers }).then(function(r){
+    if(r.status===401) throw syncErr("badtoken");
+    if(!r.ok) throw syncErr("验证失败（HTTP "+r.status+"），稍后再试一次");
     return r.json();
   }).then(function(u){
-    if(u && u.login){ syncState.user=u.login; saveSyncState(); }
+    userInfo=u;
+    /* 再确认这个令牌对 lure-tackle-manager 仓库有读写权限 */
+    return fetch(GH_REPO_API, { headers:headers }).then(function(r){
+      if(r.status===401) throw syncErr("badtoken");
+      if(r.status===403 || r.status===404) throw syncErr("noperm");
+      if(!r.ok) throw syncErr("验证仓库权限失败（HTTP "+r.status+"），稍后再试一次");
+      return r.json().then(function(repo){
+        if(repo && repo.permissions && !repo.permissions.push) throw syncErr("noperm");
+      });
+    });
+  }).then(function(){
+    setGhToken(token);
+    if(userInfo && userInfo.login){ syncState.user=userInfo.login; saveSyncState(); }
+    if(inp) inp.value="";
+    if(btn){ btn.disabled=false; btn.textContent="保存并登录"; }
     closeModal("syncModal");
     toast("已登录 GitHub"+(syncState.user ? "："+syncState.user : ""));
     refreshSyncUI();
     /* 登录前攒下的改动，顺手就同步上去 */
     if(computeSyncDiff().dirty) doSync();
   }).catch(function(e){
-    closeModal("syncModal");
-    if(e && e.code==="unauthorized"){ setGhToken(""); toast("登录验证没通过，请重新登录"); }
-    else toast("登录验证失败："+errText(e));
-    refreshSyncUI();
+    if(btn){ btn.disabled=false; btn.textContent="保存并登录"; }
+    if(e && e.code==="badtoken") setSyncModalText("这个令牌不对：GitHub 说它无效或已过期。检查一下有没有粘错、漏字，或者按下面步骤重新生成一个再粘贴。");
+    else if(e && e.code==="noperm") setSyncModalText("这个令牌没有 lure-tackle-manager 仓库的读写权限。按下面步骤重新生成：只选这一个仓库，Contents 设为 Read and write。");
+    else if(e instanceof TypeError) setSyncModalText("网络不通，连不上 GitHub。检查一下网络，再点「保存并登录」重试。");
+    else setSyncModalText("登录失败："+errText(e));
   });
 }
 function logoutGitHub(){
-  cancelLoginPoll();
   setGhToken("");
   syncState.user="";
   saveSyncState();
@@ -1251,7 +1234,7 @@ function syncAttempt(retry){
   });
 }
 function doSync(){
-  if(!ghToken()){ startDeviceLogin(); return; }
+  if(!ghToken()){ openTokenLogin(); return; }
   if(syncBusy) return;
   syncBusy=true;
   refreshSyncUI();
