@@ -473,7 +473,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 <!-- CONFIRM MODAL -->
 <div class="modal" id="confirmModal" role="dialog" aria-modal="true">
   <div class="sheet" style="max-width:440px">
-    <h2>确定删除？</h2><p id="confirmText"></p>
+    <h2 id="confirmTitle">确定删除？</h2><p id="confirmText"></p>
     <div class="sheet-actions">
       <button class="btn btn-light" onclick="closeModal('confirmModal')">先留着</button>
       <button class="btn btn-primary" id="confirmYesBtn">确定删除</button>
@@ -540,10 +540,16 @@ var seedSnapshot = JSON.parse(JSON.stringify(lures));
     lures.forEach(function(s){ if(s.id && base.indexOf(s.id)<0 && !have[s.id]) merged.push(s); });
     /* 存档里图片只记了个标记的，从内置清单把原图补回来 */
     merged.forEach(function(l){ if(l.img==="@seed" && seedImgById[l.id]) l.img=seedImgById[l.id]; });
+    /* 空存档绝不采用：本机存档变成 0 款只可能是异常（例如某次加载失败时把空清单存了进去），
+       采用它会把页面打开成 0 款、还会连累同步把远端也清掉。存档为空时直接用内置清单。 */
+    if(merged.length===0) return;
     lures = merged;
   }catch(e){ /* 浏览器禁用了本地存储时就用内置清单，页面照常能用 */ }
 })();
 function persist(){
+  /* 空清单绝不写进本机存档：清单为空只可能是异常状态，写进去下次打开就会读到 0 款，
+     还可能被同步推上去清掉 GitHub 上的数据。真要清空走的是同步里的单独确认，不经过这里。 */
+  if(!lures || lures.length===0) return;
   function pack(forceMark){
     return lures.map(function(l){
       var c = {}; for(var k in l) c[k]=l[k];
@@ -744,7 +750,7 @@ function find(id){ for(var i=0;i<lures.length;i++) if(lures[i].id===id) return l
 function changeQty(id,d){ var l=find(id); if(!l) return; l.qty=Math.max(0,(Number(l.qty)||0)+d); if(l.qty>0 && l.status==="已挂底") l.status="正常"; render(); }
 function markLost(id){ var l=find(id); if(!l) return; l.status="已挂底"; if(Number(l.qty)>0) l.qty=Number(l.qty)-1; render(); toast("「"+l.name+"」已标记挂底，数量 −1"); }
 function restoreLure(id){ var l=find(id); if(!l) return; l.status="正常"; if(Number(l.qty)<=0) l.qty=1; render(); toast("已恢复正常"); }
-function removeLure(id){ var l=find(id); if(!l) return; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; document.getElementById("confirmYesBtn").onclick=function(){ lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
+function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
@@ -1202,20 +1208,27 @@ function ghGetRemoteData(){
     });
   });
 }
-function syncAttempt(retry){
+function syncAttempt(retry, allowEmpty){
   return ghGetRemoteData().then(function(remote){
     var diff=computeSyncDiff();
     var changedSet={}, deletedSet={};
     diff.changed.forEach(function(id){ changedSet[id]=true; });
     diff.deleted.forEach(function(id){ deletedSet[id]=true; });
     var merged=mergeForSync(remote.items, lures, changedSet, deletedSet);
+    /* 同步保护（最重要）：合并结果是空清单、而远端或页面内置清单明明有数据时，绝不提交。
+       本机清单为空只可能是异常（远端没拉到、本机存档是空的），一旦 PUT 上去就会把 GitHub
+       上的整份清单清掉（2026-12-05 就这样丢过一次）。只有用户在单独的确认框里明确点了
+       「清空并同步」才会带着 allowEmpty 进来，空清单才放行。 */
+    if(merged.length===0 && !allowEmpty && (remote.items.length>0 || seedSnapshot.length>0)){
+      throw syncErr("emptyGuard");
+    }
     var payload={ version:1, updatedAt:new Date().toISOString(), items:packItemsShared(merged) };
     var body={ message:"同步渔具清单", content:b64encode(JSON.stringify(payload)), branch:"main" };
     if(remote.sha) body.sha=remote.sha;
     return fetch(GH_CONTENTS_API, { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body) }).then(function(r){
       if(r.status===409 || r.status===422){
         /* 远端刚被人改过：重新拉一次、重新合并、再提交一次 */
-        if(retry<1) return syncAttempt(retry+1);
+        if(retry<1) return syncAttempt(retry+1, allowEmpty);
         throw syncErr("conflict");
       }
       if(r.status===401) throw syncErr("unauthorized");
@@ -1233,16 +1246,28 @@ function syncAttempt(retry){
     });
   });
 }
-function doSync(){
+function doSync(allowEmpty){
   if(!ghToken()){ openTokenLogin(); return; }
   if(syncBusy) return;
   syncBusy=true;
   refreshSyncUI();
-  syncAttempt(0).then(function(){
+  syncAttempt(0, !!allowEmpty).then(function(){
     syncBusy=false; refreshSyncUI();
   }).catch(function(e){
     syncBusy=false; refreshSyncUI();
-    if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); refreshSyncUI(); toast("GitHub 登录已失效，请重新点「☁️ 同步」登录"); }
+    if(e && e.code==="emptyGuard"){
+      /* 已取消同步、不发起提交：明确告诉用户原因，并给一个单独的确认框——
+         只有用户在确认框里明确点「清空并同步」，空清单才允许同步上去 */
+      var msg="本地清单是空的，已取消同步，请先检查数据";
+      toast(msg);
+      var st=document.getElementById("syncStatusText"); if(st) st.textContent=msg;
+      var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="真的要清空吗？";
+      document.getElementById("confirmText").textContent="本机清单现在是空的（0 款）。如果继续同步，GitHub 上的清单也会被全部清空，这个操作不好恢复。只有你确实想清空时才继续。";
+      var yesBtn=document.getElementById("confirmYesBtn"); yesBtn.textContent="清空并同步";
+      yesBtn.onclick=function(){ closeModal("confirmModal"); doSync(true); };
+      document.getElementById("confirmModal").classList.add("open");
+    }
+    else if(e && e.code==="unauthorized"){ setGhToken(""); syncState.user=""; saveSyncState(); refreshSyncUI(); toast("GitHub 登录已失效，请重新点「☁️ 同步」登录"); }
     else if(e && e.code==="conflict"){ toast("远端刚被改过，重试后仍没成功，稍后再点一次同步——本机数据没丢"); }
     else if(e instanceof TypeError){ toast("同步失败：好像没网，检查网络后再试——本机数据没丢"); }
     else { toast("同步失败："+errText(e)+"——本机数据没丢"); }
@@ -1258,8 +1283,14 @@ function initSync(){
     return r.json();
   }).then(function(data){
     if(!data || !Array.isArray(data.items)) return;
-    if(computeSyncDiff().dirty){ refreshSyncUI(); return; } /* 本机有未同步的改动：以本机为准，不被远端覆盖 */
     var remote=data.items.map(normalizeRemoteItem);
+    if(remote.length===0){
+      /* 远端 data.json 是空清单（可能正是一次异常同步清掉的）：绝不用空清单覆盖本机；
+         本机万一也是空的，回退到页面内置清单，页面不能打开成 0 款 */
+      if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
+      return;
+    }
+    if(lures.length>0 && computeSyncDiff().dirty){ refreshSyncUI(); return; } /* 本机有未同步的改动：以本机为准，不被远端覆盖；本机是空清单时不算数，直接用远端恢复 */
     lures=remote;
     syncState.baseHashes={};
     remote.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
@@ -1268,7 +1299,11 @@ function initSync(){
     saveSyncState();
     updateCoverStats();
     render();
-  }).catch(function(){ /* 离线、或用导出的单文件打开时没有 data.json：走本机存档/内置清单的老路，不报错 */ });
+  }).catch(function(){
+    /* 离线、拉不到 data.json、或用导出的单文件打开时没有 data.json：走本机存档/内置清单的老路，不报错；
+       本机万一是空的（异常存档），回退到页面内置清单，绝不初始化成空清单 */
+    if(lures.length===0 && seedSnapshot.length>0){ lures=JSON.parse(JSON.stringify(seedSnapshot)); updateCoverStats(); render(); }
+  });
 }
 
 updateCoverStats();
