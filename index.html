@@ -102,11 +102,14 @@ body.cover-lock{overflow:hidden}
 .hero-actions .export-btn[aria-expanded="true"]{background:#fff;color:var(--deep);border-color:#fff}
 .export-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
 /* BACK TO TOP — 滑到页面下方才出现 */
-.back-top{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;min-height:48px;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(10,36,32,.88);color:#5fd3b3;font-size:22px;font-weight:900;line-height:1;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:.55;transform:translateY(4px);transition:opacity .2s ease,transform .2s ease,background .2s ease,border-color .2s ease;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.back-top{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;min-height:48px;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(10,36,32,.88);color:#5fd3b3;font-size:22px;font-weight:900;line-height:1;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s ease,transform .2s ease,background .2s ease,border-color .2s ease;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .back-top:hover{background:rgba(22,52,45,.95);border-color:rgba(255,255,255,.55);color:#8fe6cd}
-.back-top.show{opacity:1;transform:translateY(0)}
+.back-top.show{opacity:1;transform:translateY(0);pointer-events:auto}
 .back-top.show:active{transform:scale(.94)}
 body.cover-lock .back-top{display:none}
+body.modal-open .back-top,body:has(.modal.open) .back-top{display:none!important}
+body.modal-open,body:has(.modal.open){overflow:hidden}
+body.modal-open .export-panel,body:has(.modal.open) .export-panel{display:none!important}
 @media (prefers-reduced-motion: reduce){.back-top{transition:none}}
 .export-panel.collapsed{display:none}
 .export-panel-head{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 8px}
@@ -164,13 +167,13 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .thumb-none small{font-size:11px;font-weight:700;letter-spacing:.04em}
 .grid.compact .card>.thumb-none span{font-size:22px}
 .grid.compact .card>.thumb-none small{display:none}
-.detail-img-none{height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#edf1f0;border:1px dashed var(--line);border-radius:14px;margin-bottom:14px;color:#8a9a94}
+.detail-img-none{height:min(30vh,170px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#edf1f0;border:1px dashed var(--line);border-radius:14px;margin-bottom:14px;color:#8a9a94}
 .detail-img-none span{font-size:52px;line-height:1}
 .detail-img-none p{margin:0;font-size:13px;font-weight:700}
 .grid.compact .card{display:grid;grid-template-columns:54px 1fr;column-gap:10px;row-gap:6px}
 .grid.compact .card>*{grid-column:2;min-width:0}
 .grid.compact .card>.thumb{grid-column:1;grid-row:1/span 8;width:54px;height:54px;object-fit:cover;border-radius:9px;align-self:start}
-.detail-img{width:100%;max-height:330px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
+.detail-img{width:100%;max-height:min(38vh,320px);object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
 .card .brand{color:var(--muted);font-size:13px;margin-top:2px}
 .id-badge{display:inline-block;vertical-align:2px;margin-left:6px;padding:1px 7px;border-radius:6px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
 .grid.compact .id-badge{font-size:10px;padding:0 6px;margin-left:5px}
@@ -221,7 +224,10 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 /* MODAL */
 .modal{position:fixed;inset:0;background:rgba(4,20,17,.55);display:none;place-items:end center;z-index:50;padding:0}
 .modal.open{display:grid}
-.sheet{background:var(--card);color:var(--ink);width:min(680px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px}
+.sheet{background:var(--card);color:var(--ink);width:min(680px,100%);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:22px 22px 0 0;padding:20px}
+#detailModal .sheet,#formModal .sheet{padding-bottom:0}
+#detailModal .sheet-actions,#formModal .sheet-actions{position:sticky;bottom:0;z-index:3;background:var(--card);border-top:1px solid var(--line);margin:14px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));flex-wrap:nowrap}
+#detailModal .sheet-actions .btn,#formModal .sheet-actions .btn{flex:1;min-height:48px;white-space:nowrap;padding-left:8px;padding-right:8px}
 @media(min-width:700px){.modal{place-items:center;padding:18px}.sheet{border-radius:22px}}
 .sheet h2{margin:0 0 4px;font-size:20px}.sheet>p{color:var(--muted);margin:0 0 14px;font-size:13px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:11px}
@@ -238,13 +244,13 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .photo-hint{font-weight:400;color:var(--muted);font-size:12px;line-height:1.5}
 .req{color:var(--orange)}
 .sheet-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
-.weight-opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 4px}
+.weight-opts{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:0 0 2px}
 .weight-opts .wo-label{font-size:12px;font-weight:800;color:var(--muted);margin-right:2px}
 .weight-opts .wo-chip{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:800;min-height:40px;cursor:pointer}
 .weight-opts .wo-chip.active{background:var(--teal);border-color:var(--teal);color:#fff}
 .weight-opts .wo-only{font-size:12px;color:var(--muted)}
-.detail-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.detail-list div{background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px}
+.detail-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.detail-list div{background:var(--card2);border-radius:10px;padding:7px 10px;font-size:13.5px;line-height:1.35;min-width:0;overflow-wrap:anywhere}
 .detail-list div span{display:block;color:var(--muted);font-size:11px;font-weight:700}
 .toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,calc(100% + 100px));opacity:0;visibility:hidden;pointer-events:none;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;transition:transform .25s ease,opacity .25s ease,visibility 0s linear .25s;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
 .toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .25s ease,opacity .25s ease,visibility 0s}
@@ -945,16 +951,18 @@ function renderWeightOpts(l){
   box.innerHTML=html;
 }
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
-  document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
+  document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(numOf(l)!=null?"编号 "+numOf(l)+" · ":"")+(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
   var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",l.length?l.length+" mm":"—"],["泳层",l.depth||"—"],["数量",(l.qty||0)+" 只"],["单价",money(Number(l.price)||0)],["小计",money((Number(l.price)||0)*(Number(l.qty)||0))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
-  document.getElementById("dList").innerHTML=rows.map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
+  document.getElementById("dList").innerHTML=rows.filter(function(r){return r[1]!=="—"&&r[1]!=null&&r[1]!=="";}).map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   document.getElementById("dLostBtn").onclick=function(){ markLost(id); closeModal("detailModal"); };
   document.getElementById("dEditBtn").onclick=function(){ openEdit(id); };
   document.getElementById("detailModal").classList.add("open"); }
-function closeModal(id){ document.getElementById(id).classList.remove("open"); }
-document.querySelectorAll(".modal").forEach(function(m){ m.addEventListener("click",function(e){ if(e.target===m) m.classList.remove("open"); }); });
+function syncModalState(){ var open=document.querySelectorAll(".modal.open").length>0; document.body.classList.toggle("modal-open",open); if(open && typeof closeExport==="function") closeExport(); }
+function closeModal(id){ document.getElementById(id).classList.remove("open"); syncModalState(); }
+if(window.MutationObserver){ var modalObs=new MutationObserver(syncModalState); document.querySelectorAll(".modal").forEach(function(m){ modalObs.observe(m,{attributes:true,attributeFilter:["class"]}); }); }
+document.querySelectorAll(".modal").forEach(function(m){ m.addEventListener("click",function(e){ if(e.target===m){ m.classList.remove("open"); syncModalState(); } }); });
 
 /* EXPORT TOGGLE — 顶部卡片里的导出菜单 */
 function toggleExport(forceClose){
