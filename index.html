@@ -423,11 +423,13 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
       <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
     </div>
     <div class="filter-quick">
-      <button type="button" class="filter-toggle" id="filterToggle" onclick="toggleFilterPanel()" aria-expanded="false" aria-controls="filterPanel">类型：全部 · 克重全部 ▾</button>
-      <button type="button" class="chip" id="filterAllBtn" onclick="setType('')">全部</button>
+      <button type="button" class="filter-toggle" id="typeToggle" onclick="togglePanel('type')" aria-expanded="false" aria-controls="typePanel">类型：全部 ▾</button>
+      <button type="button" class="filter-toggle" id="weightToggle" onclick="togglePanel('weight')" aria-expanded="false" aria-controls="weightPanel">克重：全部 ▾</button>
     </div>
-    <div class="filter-panel" id="filterPanel" hidden>
+    <div class="filter-panel" id="typePanel" hidden>
       <div class="dist" id="dist"></div>
+    </div>
+    <div class="filter-panel" id="weightPanel" hidden>
       <div class="dist wdist" id="wdist" aria-label="按克重筛选"></div>
     </div>
   </section>
@@ -689,21 +691,20 @@ function statusClass(l){ if(l.status==="已挂底"||l.status==="已遗失") retu
    切换类型或清除筛选时克重重置为全部。weightFilter 为 null 表示全部克重。 */
 var weightFilter=null;
 var lastTypeForWeight="";
-/* 筛选面板开合：首次默认收起，只占一行快捷按钮；开合状态记在本机浏览器，下次打开保持 */
-var filterPanelOpen=false;
-try{ filterPanelOpen=localStorage.getItem("lureTackleBox.filterPanelOpen")==="1"; }catch(e){}
-function applyFilterPanel(){
-  var p=document.getElementById("filterPanel"), t=document.getElementById("filterToggle");
-  if(p) p.hidden=!filterPanelOpen;
-  if(t) t.setAttribute("aria-expanded", filterPanelOpen?"true":"false");
+/* 类型/克重双快捷按钮+弹层：平时一行两个按钮，弹层默认收起、同时只开一个。
+   选了品类自动弹出该品类的克重选择；单独点克重按钮，未选品类时弹全清单克重
+   （选一个克重出所有该克重的不同种类饵），已选品类时只弹该品类克重。选完克重自动收起。 */
+var openPanel=null;
+function applyPanels(){
+  var tp=document.getElementById("typePanel"), wp=document.getElementById("weightPanel");
+  var tt=document.getElementById("typeToggle"), wt=document.getElementById("weightToggle");
+  if(tp) tp.hidden=openPanel!=="type";
+  if(wp) wp.hidden=openPanel!=="weight";
+  if(tt) tt.setAttribute("aria-expanded", openPanel==="type"?"true":"false");
+  if(wt) wt.setAttribute("aria-expanded", openPanel==="weight"?"true":"false");
 }
-function setFilterPanel(open){
-  filterPanelOpen=!!open;
-  try{ localStorage.setItem("lureTackleBox.filterPanelOpen", filterPanelOpen?"1":"0"); }catch(e){}
-  applyFilterPanel();
-}
-function toggleFilterPanel(){ setFilterPanel(!filterPanelOpen); refreshFilters(); }
-function setWeight(w){ weightFilter=w; setFilterPanel(false); render(); }
+function togglePanel(which){ openPanel=(openPanel===which?null:which); refreshFilters(); }
+function setWeight(w){ weightFilter=w; openPanel=null; render(); }
 function refreshFilters(){
   var ft=document.getElementById("fType"), fb=document.getElementById("fBox");
   var curT=ft.value, curB=fb.value;
@@ -736,19 +737,15 @@ function refreshFilters(){
         +ws.map(function(w){return '<button class="chip'+(weightFilter===w?" active":"")+'" onclick="setWeight('+w+')">'+w+'克<i>'+wcounts[w]+' 款</i></button>';}).join("");
     }
   }
-  /* 快捷按钮文字始终反映真实当前筛选：类型+款数 · 克重，收起时一行看全 */
-  var ftgl=document.getElementById("filterToggle");
-  if(ftgl){
-    var typeLabel=curT?(curT+" "+(counts[curT]||0)+"款"):("全部类型 "+lures.length+"款");
-    var weightLabel=!hasWeights?"无克重":(weightFilter!=null?(weightFilter+"克"):"克重全部");
-    ftgl.textContent="类型："+typeLabel+" · "+weightLabel+" "+(filterPanelOpen?"▴":"▾");
-  }
-  var fall=document.getElementById("filterAllBtn");
-  if(fall) fall.className="chip"+(curT===""?" active":"");
-  applyFilterPanel();
+  /* 两个快捷按钮文字始终反映真实当前筛选；该类型无克重时克重弹层不打开 */
+  if(!hasWeights && openPanel==="weight") openPanel=null;
+  var ttgl=document.getElementById("typeToggle"), wtgl=document.getElementById("weightToggle");
+  if(ttgl) ttgl.textContent="类型："+(curT?(curT+" "+(counts[curT]||0)+"款"):("全部 "+lures.length+"款"))+" "+(openPanel==="type"?"▴":"▾");
+  if(wtgl) wtgl.textContent="克重："+(!hasWeights?"无克重":(weightFilter!=null?(weightFilter+"克"):"全部"))+" "+(openPanel==="weight"?"▴":"▾");
+  applyPanels();
 }
-function setType(t){ weightFilter=null; document.getElementById("fType").value=t; setFilterPanel(false); render(); }
-function clearFilters(){ weightFilter=null; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; setFilterPanel(false); render(); }
+function setType(t){ weightFilter=null; document.getElementById("fType").value=t; openPanel=t?"weight":null; render(); }
+function clearFilters(){ weightFilter=null; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; openPanel=null; render(); }
 
 function getFiltered(){
   var q=document.getElementById("q").value.trim().toLowerCase();
