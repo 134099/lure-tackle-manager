@@ -133,6 +133,11 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .chip{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;min-height:36px}
 .chip.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chip i{font-style:normal;opacity:.65;font-weight:500;margin-left:4px}
+.wdist{align-items:center}
+.wdist-label{font-size:12px;font-weight:800;color:var(--muted)}
+.wdist .chip{min-height:40px;padding:8px 14px}
+.wdist .chip.active{background:var(--teal);border-color:var(--teal);color:#fff}
+.wdist-none{font-size:12px;color:var(--muted)}
 
 /* GRID */
 .section-head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:22px 2px 12px;flex-wrap:wrap}
@@ -411,6 +416,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
       <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
     </div>
     <div class="dist" id="dist"></div>
+    <div class="dist wdist" id="wdist" aria-label="按克重筛选"></div>
   </section>
 
   <div class="section-head">
@@ -666,6 +672,11 @@ function isLow(l){ return l.status==="正常" && Number(l.qty)===1; }
 function statusLabel(l){ if(l.status!=="正常") return l.status; if(Number(l.qty)<=0) return "无库存"; if(isLow(l)) return "低库存"; return "正常"; }
 function statusClass(l){ if(l.status==="已挂底"||l.status==="已遗失") return "lost"; if(l.status==="已损坏") return "broken"; if(isLow(l)||Number(l.qty)<=0) return "low"; return ""; }
 
+/* 类型→克重二级筛选：选了类型后，克重排只列该类型实际有的克重（带款数），点克重再筛一遍；
+   切换类型或清除筛选时克重重置为全部。weightFilter 为 null 表示全部克重。 */
+var weightFilter=null;
+var lastTypeForWeight="";
+function setWeight(w){ weightFilter=w; render(); }
 function refreshFilters(){
   var ft=document.getElementById("fType"), fb=document.getElementById("fBox");
   var curT=ft.value, curB=fb.value;
@@ -676,9 +687,29 @@ function refreshFilters(){
   var counts={}; lures.forEach(function(l){ counts[l.type]=(counts[l.type]||0)+1; });
   dist.innerHTML='<button class="chip'+(curT===""?" active":"")+'" onclick="setType(\'\')">全部<i>'+lures.length+' 款</i></button>'+
     TYPES.filter(function(t){return counts[t];}).map(function(t){return '<button class="chip'+(curT===t?" active":"")+'" onclick="setType(\''+t+'\')">'+t+'<i>'+counts[t]+' 款</i></button>';}).join("");
+  /* 克重排：类型变了就重置克重；只列当前类型（全部类型则全清单）实际存在的克重，去重从小到大，带款数 */
+  if(curT!==lastTypeForWeight){ lastTypeForWeight=curT; weightFilter=null; }
+  var wdist=document.getElementById("wdist");
+  if(wdist){
+    var wcounts={};
+    lures.forEach(function(l){
+      if(curT && l.type!==curT) return;
+      if(l.weight==null || l.weight==="") return;
+      var w=Number(l.weight); if(isNaN(w)) return;
+      wcounts[w]=(wcounts[w]||0)+1;
+    });
+    var ws=Object.keys(wcounts).map(Number).sort(function(a,b){return a-b;});
+    if(ws.length===0){ weightFilter=null; wdist.innerHTML=curT?'<span class="wdist-label">克重</span><span class="wdist-none">该类型无克重</span>':""; }
+    else{
+      if(weightFilter!=null && !wcounts[weightFilter]) weightFilter=null;
+      wdist.innerHTML='<span class="wdist-label">克重</span>'
+        +'<button class="chip'+(weightFilter==null?" active":"")+'" onclick="setWeight(null)">全部克重</button>'
+        +ws.map(function(w){return '<button class="chip'+(weightFilter===w?" active":"")+'" onclick="setWeight('+w+')">'+w+'克<i>'+wcounts[w]+' 款</i></button>';}).join("");
+    }
+  }
 }
-function setType(t){ document.getElementById("fType").value=t; render(); }
-function clearFilters(){ document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; render(); }
+function setType(t){ weightFilter=null; document.getElementById("fType").value=t; render(); }
+function clearFilters(){ weightFilter=null; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; render(); }
 
 function getFiltered(){
   var q=document.getElementById("q").value.trim().toLowerCase();
@@ -686,6 +717,7 @@ function getFiltered(){
   var sort=document.getElementById("sortBy").value;
   var arr=lures.filter(function(l){
     if(ft && l.type!==ft) return false;
+    if(weightFilter!=null){ var fwn=Number(l.weight); if(l.weight==null || l.weight==="" || isNaN(fwn) || fwn!==weightFilter) return false; }
     if(fb && l.box!==fb) return false;
     if(fs){ if(fs==="低库存"){ if(!isLow(l)) return false; } else if(l.status!==fs) return false; }
     if(q){
@@ -740,7 +772,7 @@ function render(){
   document.getElementById("sLost").textContent=lostStyles;
 
   var arr=getFiltered(), list=document.getElementById("list");
-  var filterKey=[document.getElementById("q").value,document.getElementById("fType").value,document.getElementById("fStatus").value,document.getElementById("fBox").value,document.getElementById("sortBy").value].join("|");
+  var filterKey=[document.getElementById("q").value,document.getElementById("fType").value,document.getElementById("fStatus").value,document.getElementById("fBox").value,document.getElementById("sortBy").value,weightFilter].join("|");
   if(filterKey!==lastFilterKey){ lastFilterKey=filterKey; displayLimit=36; }
   var shown=arr.slice(0,displayLimit);
   var cb=document.getElementById("viewCompactBtn"), kb=document.getElementById("viewCardBtn");
