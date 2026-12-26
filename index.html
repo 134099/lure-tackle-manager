@@ -138,6 +138,13 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .wdist .chip{min-height:40px;padding:8px 14px}
 .wdist .chip.active{background:var(--teal);border-color:var(--teal);color:#fff}
 .wdist-none{font-size:12px;color:var(--muted)}
+/* 类型+克重筛选收纳：收起时只占一行快捷按钮，展开才露全部类型/克重标签，手机上不占地方 */
+.filter-quick{margin-top:12px;display:flex;gap:7px;align-items:center}
+.filter-toggle{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.filter-quick .chip{min-height:44px;padding:10px 16px;flex:none}
+.filter-panel[hidden]{display:none!important}
+.filter-panel .dist{margin-top:10px}
+.filter-panel .chip{min-height:40px;padding:8px 13px}
 
 /* GRID */
 .section-head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:22px 2px 12px;flex-wrap:wrap}
@@ -415,8 +422,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
       </select>
       <button class="btn btn-teal btn-sm" onclick="openAdd()">＋ 添加假饵</button>
     </div>
-    <div class="dist" id="dist"></div>
-    <div class="dist wdist" id="wdist" aria-label="按克重筛选"></div>
+    <div class="filter-quick">
+      <button type="button" class="filter-toggle" id="filterToggle" onclick="toggleFilterPanel()" aria-expanded="false" aria-controls="filterPanel">类型：全部 · 克重全部 ▾</button>
+      <button type="button" class="chip" id="filterAllBtn" onclick="setType('')">全部</button>
+    </div>
+    <div class="filter-panel" id="filterPanel" hidden>
+      <div class="dist" id="dist"></div>
+      <div class="dist wdist" id="wdist" aria-label="按克重筛选"></div>
+    </div>
   </section>
 
   <div class="section-head">
@@ -676,7 +689,21 @@ function statusClass(l){ if(l.status==="已挂底"||l.status==="已遗失") retu
    切换类型或清除筛选时克重重置为全部。weightFilter 为 null 表示全部克重。 */
 var weightFilter=null;
 var lastTypeForWeight="";
-function setWeight(w){ weightFilter=w; render(); }
+/* 筛选面板开合：首次默认收起，只占一行快捷按钮；开合状态记在本机浏览器，下次打开保持 */
+var filterPanelOpen=false;
+try{ filterPanelOpen=localStorage.getItem("lureTackleBox.filterPanelOpen")==="1"; }catch(e){}
+function applyFilterPanel(){
+  var p=document.getElementById("filterPanel"), t=document.getElementById("filterToggle");
+  if(p) p.hidden=!filterPanelOpen;
+  if(t) t.setAttribute("aria-expanded", filterPanelOpen?"true":"false");
+}
+function setFilterPanel(open){
+  filterPanelOpen=!!open;
+  try{ localStorage.setItem("lureTackleBox.filterPanelOpen", filterPanelOpen?"1":"0"); }catch(e){}
+  applyFilterPanel();
+}
+function toggleFilterPanel(){ setFilterPanel(!filterPanelOpen); refreshFilters(); }
+function setWeight(w){ weightFilter=w; setFilterPanel(false); render(); }
 function refreshFilters(){
   var ft=document.getElementById("fType"), fb=document.getElementById("fBox");
   var curT=ft.value, curB=fb.value;
@@ -690,6 +717,7 @@ function refreshFilters(){
   /* 克重排：类型变了就重置克重；只列当前类型（全部类型则全清单）实际存在的克重，去重从小到大，带款数 */
   if(curT!==lastTypeForWeight){ lastTypeForWeight=curT; weightFilter=null; }
   var wdist=document.getElementById("wdist");
+  var hasWeights=false;
   if(wdist){
     var wcounts={};
     lures.forEach(function(l){
@@ -699,6 +727,7 @@ function refreshFilters(){
       wcounts[w]=(wcounts[w]||0)+1;
     });
     var ws=Object.keys(wcounts).map(Number).sort(function(a,b){return a-b;});
+    hasWeights=ws.length>0;
     if(ws.length===0){ weightFilter=null; wdist.innerHTML=curT?'<span class="wdist-label">克重</span><span class="wdist-none">该类型无克重</span>':""; }
     else{
       if(weightFilter!=null && !wcounts[weightFilter]) weightFilter=null;
@@ -707,9 +736,19 @@ function refreshFilters(){
         +ws.map(function(w){return '<button class="chip'+(weightFilter===w?" active":"")+'" onclick="setWeight('+w+')">'+w+'克<i>'+wcounts[w]+' 款</i></button>';}).join("");
     }
   }
+  /* 快捷按钮文字始终反映真实当前筛选：类型+款数 · 克重，收起时一行看全 */
+  var ftgl=document.getElementById("filterToggle");
+  if(ftgl){
+    var typeLabel=curT?(curT+" "+(counts[curT]||0)+"款"):("全部类型 "+lures.length+"款");
+    var weightLabel=!hasWeights?"无克重":(weightFilter!=null?(weightFilter+"克"):"克重全部");
+    ftgl.textContent="类型："+typeLabel+" · "+weightLabel+" "+(filterPanelOpen?"▴":"▾");
+  }
+  var fall=document.getElementById("filterAllBtn");
+  if(fall) fall.className="chip"+(curT===""?" active":"");
+  applyFilterPanel();
 }
-function setType(t){ weightFilter=null; document.getElementById("fType").value=t; render(); }
-function clearFilters(){ weightFilter=null; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; render(); }
+function setType(t){ weightFilter=null; document.getElementById("fType").value=t; setFilterPanel(false); render(); }
+function clearFilters(){ weightFilter=null; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; setFilterPanel(false); render(); }
 
 function getFiltered(){
   var q=document.getElementById("q").value.trim().toLowerCase();
