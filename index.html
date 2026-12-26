@@ -226,6 +226,11 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .photo-hint{font-weight:400;color:var(--muted);font-size:12px;line-height:1.5}
 .req{color:var(--orange)}
 .sheet-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.weight-opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 4px}
+.weight-opts .wo-label{font-size:12px;font-weight:800;color:var(--muted);margin-right:2px}
+.weight-opts .wo-chip{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:800;min-height:40px;cursor:pointer}
+.weight-opts .wo-chip.active{background:var(--teal);border-color:var(--teal);color:#fff}
+.weight-opts .wo-only{font-size:12px;color:var(--muted)}
 .detail-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .detail-list div{background:var(--card2);border-radius:12px;padding:10px 12px;font-size:14px}
 .detail-list div span{display:block;color:var(--muted);font-size:11px;font-weight:700}
@@ -477,6 +482,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
     <h2 id="dTitle">详情</h2><p id="dSub"></p>
     <img id="dImg" class="detail-img" alt="" style="display:none" referrerpolicy="no-referrer" onerror="imgFallback(this)">
     <div id="dImgNone" class="detail-img-none" style="display:none"><span aria-hidden="true">🎣</span><p>这款还没有配图</p></div>
+    <div class="weight-opts" id="dWeightOpts"></div>
     <div class="detail-list" id="dList"></div>
     <p id="dNotes" style="color:var(--muted);font-size:14px"></p>
     <div class="sheet-actions">
@@ -838,8 +844,40 @@ function changeQty(id,d){ var l=find(id); if(!l) return; l.qty=Math.max(0,(Numbe
 function markLost(id){ var l=find(id); if(!l) return; l.status="已挂底"; if(Number(l.qty)>0) l.qty=Number(l.qty)-1; render(); toast("「"+l.name+"」已标记挂底，数量 −1"); }
 function restoreLure(id){ var l=find(id); if(!l) return; l.status="正常"; if(Number(l.qty)<=0) l.qty=1; render(); toast("已恢复正常"); }
 function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
+function normLureName(n){ return String(n||"").replace(/\d+(\.\d+)?\s*(克|g|G)/g,"").replace(/\s+/g,"").trim(); }
+function weightOptions(l){
+  if(!l || !Number(l.weight)) return [];
+  var key=(l.brand||"")+"|"+normLureName(l.name);
+  var byW={};
+  lures.forEach(function(x){
+    if(!Number(x.weight)) return;
+    if(((x.brand||"")+"|"+normLureName(x.name))!==key) return;
+    var w=String(Number(x.weight));
+    if(!byW[w]) byW[w]=[];
+    byW[w].push(x);
+  });
+  return Object.keys(byW).map(Number).sort(function(a,b){return a-b;}).map(function(w){
+    var cands=byW[String(w)];
+    var pick=null;
+    for(var i=0;i<cands.length;i++){ if((cands[i].color||"")===(l.color||"")){ pick=cands[i]; break; } }
+    if(!pick) pick=cands[0];
+    return {weight:w,id:pick.id,count:cands.length,current:w===Number(l.weight)};
+  });
+}
+function renderWeightOpts(l){
+  var box=document.getElementById("dWeightOpts"); if(!box) return;
+  var opts=weightOptions(l);
+  if(!opts.length){ box.innerHTML=""; box.style.display="none"; return; }
+  box.style.display="flex";
+  var html='<span class="wo-label">克重选项</span>';
+  opts.forEach(function(o){
+    html+='<button type="button" class="wo-chip'+(o.current?' active':'')+'" onclick="openDetail(\''+o.id+'\')">'+o.weight+'克</button>';
+  });
+  if(opts.length===1) html+='<span class="wo-only">这款只有这一个克重</span>';
+  box.innerHTML=html;
+}
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
-  document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l);
+  document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
   var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",l.length?l.length+" mm":"—"],["泳层",l.depth||"—"],["数量",(l.qty||0)+" 只"],["单价",money(Number(l.price)||0)],["小计",money((Number(l.price)||0)*(Number(l.qty)||0))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
   document.getElementById("dList").innerHTML=rows.map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
