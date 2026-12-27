@@ -189,7 +189,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .qty button{width:36px;height:36px;min-height:36px;border:0;background:var(--card2);color:var(--ink);font-size:18px;font-weight:900}
 .qty b{min-width:30px;text-align:center}.qty-unit{font-size:11px;color:var(--muted);font-weight:600;margin-left:1px}
 .pack-line{font-size:12px;color:var(--muted);text-align:right;margin-top:2px}.pack-line b{color:var(--ink)}
-.pack-inputs{display:flex;gap:6px}.pack-inputs input{flex:1;min-width:0}.pack-inputs select{width:76px;flex:none}
+.pack-inputs{display:flex;gap:6px}.pack-inputs input{flex:1;min-width:0;width:auto;min-height:44px;font-size:16px}.pack-inputs select{width:76px;flex:none;min-height:44px;font-size:16px} @media(max-width:700px){.field input,.field select,.field textarea{font-size:16px;min-height:44px}}
 .card-actions{display:flex;gap:7px;flex-wrap:wrap}
 .icon-btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700;min-height:36px}
 .icon-btn.danger{color:var(--red)} .icon-btn:hover{border-color:var(--teal)}
@@ -485,16 +485,16 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
         <input id="inImg" type="text" placeholder="也可以粘贴图片链接（淘宝 CDN 链接，或 assets/lures/ 里的文件名）">
         <span class="photo-hint">点「拍照」会打开手机摄像头现拍一张；拍好或从相册选好后会自动压缩存进这款饵，保存后刷新、同步都不会丢。</span>
       </div>
-      <label class="field">克重（g）<input id="inWeight" type="number" step="0.1" min="0" placeholder="如：10.5"></label>
-      <label class="field">长度（mm）<input id="inLength" type="number" step="1" min="0" placeholder="如：70"></label>
+      <label class="field">克重（g）<input id="inWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="如：10.5"></label>
+      <label class="field">长度（mm）<input id="inLength" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="如：70"></label>
       <label class="field">泳层
         <select id="inDepth"><option>表层</option><option>浅层</option><option selected>中层</option><option>深层</option><option>全泳层</option></select></label>
       <label class="field">状态
         <select id="inStatus"><option>正常</option><option>已挂底</option><option>已损坏</option><option>已遗失</option></select></label>
-      <label class="field">数量<input id="inQty" type="number" step="1" min="0" value="1"></label>
+      <label class="field">数量<input id="inQty" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="1"></label>
       <label class="field">单位<select id="inUnit" onchange="syncPackField()"><option>只</option><option>盒</option><option>包</option><option>套</option><option>个</option><option>卷</option><option>根</option><option>台</option><option>件</option><option>副</option><option>条</option><option>瓶</option><option>盘</option><option>组</option></select></label>
-      <label class="field" id="packField" style="display:none"><span id="packLabel">每盒几只</span><span class="pack-inputs"><input id="inPackCount" type="number" step="1" min="0" placeholder="如：10"><select id="inPackUnit" onchange="syncPackField()"><option>只</option><option>个</option><option>条</option></select></span></label>
-      <label class="field">单价（¥）<input id="inPrice" type="number" step="0.01" min="0" placeholder="如：25"></label>
+      <div class="field" id="packField" style="display:none"><label id="packLabel" for="inPackCount">每盒几只</label><span class="pack-inputs"><input id="inPackCount" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="如：10"><select id="inPackUnit" aria-label="内含单位" onchange="syncPackField()"><option>只</option><option>个</option><option>条</option></select></span></div>
+      <label class="field">单价（¥）<input id="inPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="如：25"></label>
       <label class="field">饵盒 / 位置<input id="inBox" type="text" placeholder="如：A盒 / 双层盒上层"></label>
       <label class="field">目标鱼<input id="inTarget" type="text" placeholder="如：翘嘴、鲈鱼"></label>
       <label class="field">购入日期<input id="inDate" type="date"></label>
@@ -672,7 +672,7 @@ function packUnitOf(l){ return (l && PACK_UNITS.indexOf(l.packUnit)>=0) ? l.pack
 function packTotalOf(l){ var c=packCountOf(l); return c ? (Number(l.qty)||0)*c : 0; }
 function cleanPack(l){ if(!l) return l; var n=Number(l.packCount); if(unitOf(l)==="只" || !(n>0)){ delete l.packCount; delete l.packUnit; } else { l.packCount=n; l.packUnit=packUnitOf(l); } return l; }
 function packQtyText(l){ var c=packCountOf(l); if(!c) return (Number(l.qty)||0)+" "+unitOf(l); return (Number(l.qty)||0)+" "+unitOf(l)+"（每"+unitOf(l)+c+packUnitOf(l)+"，共"+packTotalOf(l)+packUnitOf(l)+"）"; }
-function syncPackField(){ var u=document.getElementById("inUnit"), f=document.getElementById("packField"); if(!u||!f) return; var show=u.value && u.value!=="只"; f.style.display=show?"":"none"; if(show){ var pu=document.getElementById("inPackUnit"); document.getElementById("packLabel").textContent="每"+u.value+"几"+(pu?pu.value:"只"); } }
+function syncPackField(){ var u=document.getElementById("inUnit"), f=document.getElementById("packField"); if(!u||!f) return; var show=u.value && u.value!=="只"; f.style.display=show?"flex":"none"; if(show){ var pu=document.getElementById("inPackUnit"); document.getElementById("packLabel").textContent="每"+u.value+"几"+(pu?pu.value:"只"); } }
 /* 高清图走淘宝 CDN：列表用 CDN 缩放小图，详情才加载大图，手机打开快 */
 function isCdn(u){ return !!u && (u.indexOf("alicdn.com")>-1 || u.indexOf("taobaocdn.com")>-1); }
 function cdnBase(u){ return u.replace(/_\d+x\d+\.jpg$/,""); }
