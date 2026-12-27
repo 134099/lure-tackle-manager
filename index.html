@@ -1026,7 +1026,7 @@ function find(id){ for(var i=0;i<lures.length;i++) if(lures[i].id===id) return l
 function changeQty(id,d){ var l=find(id); if(!l) return; if(packCountOf(l)){ l.totalPieces=Math.max(0,totalPiecesOf(l)+d); cleanPack(l); } else l.qty=Math.max(0,(Number(l.qty)||0)+d); if(qtyOf(l)>0 && l.status==="已挂底") l.status="正常"; render(); }
 function markLost(id){ var l=find(id); if(!l) return; l.status="已挂底"; if(qtyOf(l)>0){ if(packCountOf(l)){ l.totalPieces=totalPiecesOf(l)-1; cleanPack(l); } else l.qty=Number(l.qty)-1; } render(); toast("「"+l.name+"」已标记挂底，数量 −1"+(packCountOf(l)?packUnitOf(l):"")); }
 function restoreLure(id){ var l=find(id); if(!l) return; l.status="正常"; if(qtyOf(l)<=0){ if(packCountOf(l)){ l.totalPieces=1; cleanPack(l); } else l.qty=1; } render(); toast("已恢复正常"); }
-function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
+function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ if(syncState.explicitDeletedIds.indexOf(id)<0) syncState.explicitDeletedIds.push(id); saveSyncState(); lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
 function normLureName(n){ return String(n||"").replace(/\d+(\.\d+)?\s*(克|g|G)/g,"").replace(/\s+/g,"").trim(); }
 function weightOptions(l){
   if(!l || !Number(l.weight)) return [];
@@ -1334,7 +1334,7 @@ var GH_REPO_API = "https://api.github.com/repos/134099/lure-tackle-manager";
 var GH_CONTENTS_API = "https://api.github.com/repos/134099/lure-tackle-manager/contents/data.json";
 var TOKEN_KEY = "lureTackleBox.ghToken.v1";
 var SYNC_KEY = "lureTackleBox.sync.v1";
-var syncState = { baseHashes:{}, deletedIds:[], lastSyncAt:0, user:"", hasBase:false };
+var syncState = { baseHashes:{}, deletedIds:[], explicitDeletedIds:[], lastSyncAt:0, user:"", hasBase:false };
 /* 远端 data.json 里写着的 updatedAt（毫秒时间戳）：GitHub 上这份库存最后一次被改动的时间。
    状态行显示的是它、不是本机自己的 lastSyncAt——这样手机和 iPad 拉到同一份远端数据时，
    显示的时间一模一样；本机 lastSyncAt 只留在内部做拉取期间的同步检测，不再拿来显示。 */
@@ -1346,7 +1346,7 @@ var remoteUpdatedAt = 0;
     var o=JSON.parse(raw);
     if(!o) return;
     if(o.baseHashes) syncState.baseHashes=o.baseHashes;
-    if(Array.isArray(o.deletedIds)) syncState.deletedIds=o.deletedIds;
+    if(Array.isArray(o.explicitDeletedIds)) syncState.explicitDeletedIds=o.explicitDeletedIds; /* 旧版 deletedIds 是「本机没有就推断删除」的产物，会误删远端新款，一律丢弃不用 */
     if(o.lastSyncAt) syncState.lastSyncAt=o.lastSyncAt;
     if(o.user) syncState.user=o.user;
     if(o.hasBase) syncState.hasBase=true;
@@ -1442,32 +1442,40 @@ function computeSyncDiff(){
     if(base===undefined) base=seedFingerprint(l.id);
     if(base==null || fingerprint(l)!==base) changed.push(l.id);
   });
-  var deleted=syncState.deletedIds.slice();
-  Object.keys(syncState.baseHashes).forEach(function(id){ if(!present[id] && deleted.indexOf(id)<0) deleted.push(id); });
-  if(!syncState.hasBase){
-    /* 还没同步过：内置清单里有、本机没有的，就是用户在本机删掉的，同步时不能让它从远端复活 */
-    seedSnapshot.forEach(function(s){ if(s.id && !present[s.id] && deleted.indexOf(s.id)<0) deleted.push(s.id); });
-  }
-  deleted=deleted.filter(function(id){ return !present[id]; });
-  if(deleted.join(",")!==syncState.deletedIds.join(",")){ syncState.deletedIds=deleted; saveSyncState(); }
+  /* 防覆盖（2026-12-28）：删除只认用户在本机点「删除」留下的明确标记。
+     本机没有某款 ≠ 用户删了它——旧设备本地清单停在 216 款时，远端新增的 217-219 号
+     本机本来就没有，旧逻辑把它们推断成「本机删掉的」，一同步就把远端新款删光，
+     已连续发生三次。没有明确标记的缺失一律按「本机还没拉到」处理，合并时保留远端那份。 */
+  var deleted=syncState.explicitDeletedIds.filter(function(id){ return !present[id]; });
+  if(deleted.join(",")!==syncState.explicitDeletedIds.join(",")){ syncState.explicitDeletedIds=deleted; saveSyncState(); }
   return { changed:changed, deleted:deleted, dirty:(changed.length>0 || deleted.length>0) };
 }
 /* 合并：以远端为底，本机改过的款（含本机新增）以本机为准，本机删掉的去掉，远端独有的新款保留 */
 function mergeForSync(remoteItems, localItems, changedSet, deletedSet){
+  /* 按 id 并集合并：远端有、本机没有的款保留（除非本机有明确删除标记），
+     本机有、远端没有的款也保留——合并结果款数不少于远端（明确删除的除外），
+     旧设备用旧清单同步再也盖不掉远端新款。 */
   var localById={};
   localItems.forEach(function(l){ if(l && l.id) localById[l.id]=l; });
   var result=[], seen={};
   remoteItems.forEach(function(r){
     if(!r || !r.id) return;
     if(deletedSet[r.id]) return;
-    if(changedSet[r.id] && localById[r.id]) result.push(localById[r.id]);
+    var loc=localById[r.id];
+    if(changedSet[r.id] && loc){
+      /* 本机这份若和页面内置种子一模一样、远端却已被改过，多半是旧设备本地存档
+         回退到了种子旧值，不是用户刚改的——用远端，别把新改动（如单位改盒）盖回去 */
+      var seedFp=seedFingerprint(r.id);
+      if(seedFp && fingerprint(loc)===seedFp && fingerprint(r)!==seedFp) result.push(r);
+      else result.push(loc);
+    }
     else result.push(r);
     seen[r.id]=true;
   });
   localItems.forEach(function(l){
     if(!l || !l.id || seen[l.id]) return;
     if(deletedSet[l.id]) return;
-    if(changedSet[l.id]) result.push(l);
+    result.push(l); /* 并集：本机独有的款一律保留，不再要求它必须是「改过的」 */
   });
   return result;
 }
@@ -1719,7 +1727,8 @@ function syncAttempt(retry, allowEmpty){
        它不带放行标记，所以自动同步永远推不出一个大幅缩水的清单，也不会弹窗。 */
     if(!allowEmpty && remote.items.length>0 && merged.length<remote.items.length){
       var lostCount=remote.items.length-merged.length;
-      if(lostCount>=5 || merged.length*2<remote.items.length){
+      var explicitLost=remote.items.filter(function(r){ return r && deletedSet[r.id]; }).length;
+      if(lostCount>explicitLost){ /* 并集合并后只应少明确删除的款，多少一款都取消（旧门槛少5款才拦，少3款没拦住） */
         var shrinkErr=syncErr("shrinkGuard");
         shrinkErr.remoteCount=remote.items.length;
         shrinkErr.mergedCount=merged.length;
@@ -1762,7 +1771,7 @@ function syncAttempt(retry, allowEmpty){
       lures=finalList;
       syncState.baseHashes={};
       Object.keys(mergedFp).forEach(function(id){ syncState.baseHashes[id]=mergedFp[id]; }); /* 用打包那一刻定格的指纹，不现算活引用的指纹 */
-      syncState.deletedIds=[];
+      syncState.explicitDeletedIds=syncState.explicitDeletedIds.filter(function(id){ return !deletedSet[id]; }); /* 只清这次同步已生效的删除标记，在途新删的留给下一次 */
       syncState.hasBase=true;
       syncState.lastSyncAt=Date.now();
       /* 刚写进 data.json 的 updatedAt 就是远端库存现在的最后改动时间：本机立刻按它显示，
@@ -1895,7 +1904,7 @@ function applyRemoteLatest(remote){
      本机改过的款相对新基准仍算未同步（红点保留），等自动同步把它们传上去后自然对齐 */
   syncState.baseHashes={};
   remote.forEach(function(l){ if(l.id) syncState.baseHashes[l.id]=fingerprint(l); });
-  syncState.deletedIds=diff.deleted.slice();
+  syncState.explicitDeletedIds=diff.deleted.slice();
   syncState.hasBase=true;
   saveSyncState();
   updateCoverStats();
