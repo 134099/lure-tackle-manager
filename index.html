@@ -512,9 +512,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
       <label class="field">状态
         <select id="inStatus"><option>正常</option><option>已挂底</option><option>已损坏</option><option>已遗失</option></select></label>
       <label class="field"><span id="qtyLabel">数量</span><input id="inQty" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="1"></label>
-      <label class="field">单位<select id="inUnit" onchange="syncPackField()"><option>只</option><option>盒</option><option>包</option><option>套</option><option>个</option><option>卷</option><option>根</option><option>台</option><option>件</option><option>副</option><option>条</option><option>瓶</option><option>盘</option><option>组</option></select></label>
+      <label class="field"><span id="unitLabel">单位</span><select id="inUnit" onchange="syncPackField()"><option>只</option><option>盒</option><option>包</option><option>套</option><option>个</option><option>卷</option><option>根</option><option>台</option><option>件</option><option>副</option><option>条</option><option>瓶</option><option>盘</option><option>组</option></select></label>
       <div class="field" id="packField" style="display:none"><label id="packLabel" for="inPackCount">每盒几只</label><span class="pack-inputs"><input id="inPackCount" oninput="syncPackField()" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="如：10"><select id="inPackUnit" aria-label="内含单位" onchange="syncPackField()"><option>只</option><option>个</option><option>条</option></select></span></div>
-      <label class="field">单价（¥）<input id="inPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="如：25"></label>
+      <label class="field"><span id="priceLabel">单价（¥）</span><input id="inPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="如：25"></label>
       <label class="field">饵盒 / 位置<input id="inBox" type="text" placeholder="如：A盒 / 双层盒上层"></label>
       <label class="field">目标鱼<input id="inTarget" type="text" placeholder="如：翘嘴、鲈鱼"></label>
       <label class="field">购入日期<input id="inDate" type="date"></label>
@@ -708,7 +708,11 @@ function syncPackField(){ var u=document.getElementById("inUnit"), f=document.ge
   /* 第一次填每盒只数时，数量框里还是盒数：自动换算成总只数显示出来，用户可再改 */
   if(isPack && f.dataset.wasPack!=="1" && iq && Number(iq.value)>0) iq.value=Number(iq.value)*Number(pc.value);
   f.dataset.wasPack=isPack?"1":"";
-  if(ql) ql.textContent=isPack?("总"+(pu?pu.value:"只")+"数"):"数量";
+  if(ql) ql.textContent=isPack?("总"+(pu?pu.value:"只")+"数（"+(pu?pu.value:"只")+"）"):"数量";
+  /* 文案自洽：按总只数记时，库存单位是「只」，盒只是包装——单位字段改叫「包装单位」，单价注明是每盒价，避免「总只数30+单位盒」看不懂。数据里 unit 仍存盒兼容旧版。 */
+  var ul=document.getElementById("unitLabel"), pl=document.getElementById("priceLabel");
+  if(ul) ul.textContent=isPack?"包装单位":"单位";
+  if(pl) pl.textContent=isPack?("每"+u.value+"单价（¥）"):"单价（¥）";
   if(show){ document.getElementById("packLabel").textContent="每"+u.value+"几"+(pu?pu.value:"只"); } }
 /* 高清图走淘宝 CDN：列表用 CDN 缩放小图，详情才加载大图，手机打开快 */
 function isCdn(u){ return !!u && (u.indexOf("alicdn.com")>-1 || u.indexOf("taobaocdn.com")>-1); }
@@ -944,7 +948,7 @@ function render(){
       +(specs.length?'<div class="specs">'+specs.join("")+'</div>':'')
       +'<div class="meta">'+(l.box?'<span>📦 '+esc(l.box)+'</span>':'')+(l.target?'<span>🐟 '+esc(l.target)+'</span>':'')+(l.date?'<span>'+esc(l.date)+' 购入</span>':'')+'</div>'
       +(l.notes?'<p class="notes">'+esc(l.notes)+'</p>':'')
-      +'<div class="card-foot"><div class="price">'+money(Number(l.price)||0)+' <small>/ '+esc(unitOf(l))+'</small></div>'
+      +'<div class="card-foot"><div class="price">'+money(Number(l.price)||0)+' <small>/ '+esc(unitOf(l))+(packCountOf(l)&&Number(l.price)?' · 约'+money((Number(l.price)||0)/packCountOf(l))+'/'+esc(packUnitOf(l)):'')+'</small></div>'
       +'<div class="qty"><button onclick="changeQty(\''+l.id+'\',-1)" aria-label="减少数量">−</button><b>'+qtyOf(l)+'<small class="qty-unit">'+esc(packCountOf(l)?packUnitOf(l):unitOf(l))+'</small></b><button onclick="changeQty(\''+l.id+'\',1)" aria-label="增加数量">+</button></div></div>'
       +(packCountOf(l)?'<div class="pack-line">每'+esc(unitOf(l))+packCountOf(l)+esc(packUnitOf(l))+' · <b>'+esc(packBreakText(l))+'</b></div>':'')
       +'<div class="card-actions"><button class="icon-btn" onclick="openDetail(\''+l.id+'\')">详情</button>'
@@ -1075,7 +1079,7 @@ function renderWeightOpts(l){
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(numOf(l)!=null?"编号 "+numOf(l)+" · ":"")+(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
-  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],["单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
+  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],[packCountOf(l)?("每"+unitOf(l)+"单价"):"单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"]];
   document.getElementById("dList").innerHTML=rows.filter(function(r){return r[1]!=="—"&&r[1]!=null&&r[1]!=="";}).map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   document.getElementById("dLostBtn").onclick=function(){ markLost(id); closeModal("detailModal"); };
