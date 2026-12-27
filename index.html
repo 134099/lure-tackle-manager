@@ -233,6 +233,26 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 @media(min-width:700px){.modal{place-items:center;padding:18px}.sheet{border-radius:22px}}
 .sheet h2{margin:0 0 4px;font-size:20px}.sheet>p{color:var(--muted);margin:0 0 14px;font-size:13px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+/* 防横向溢出：网格 1fr 默认 minmax(auto,1fr)，长占位文字/不换行按钮的 min-content 会把列撑得比屏幕宽（iOS 上表单右边缘出屏）。
+   全局改 minmax(0,1fr) + 各级 min-width:0，字段/按钮只能在屏内收缩。 */
+html,body{overflow-x:clip}
+.modal{width:100%;max-width:100vw;background:rgba(4,20,17,.74)}
+.sheet{max-width:100vw;min-width:0}
+.form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field{min-width:0}
+.field input,.field select,.field textarea{min-width:0;max-width:100%}
+#packField{min-width:0}
+.pack-inputs{min-width:0;max-width:100%}
+#packField .pack-inputs input{flex:1 1 0;min-width:0}
+#packField .pack-inputs select{flex:0 1 88px;min-width:0}
+.sheet-actions{min-width:0}
+.sheet-actions .btn{min-width:0}
+.photo-btns .btn{min-width:0}
+.detail-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.specs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid>*{min-width:0}
+.card{min-width:0;max-width:100%}
+@media(max-width:640px){.form{grid-template-columns:minmax(0,1fr)}}
 .field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700}
 .field.full{grid-column:1/-1}
 .field input,.field select,.field textarea{border-radius:10px;width:100%}
