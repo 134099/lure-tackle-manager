@@ -877,15 +877,18 @@ function statusClass(l){ if(qtyOf(l)<=0){ if(l.status==="已挂底"||l.status===
    带日期、数量变化、变化后库存和备注。数量补齐、状态恢复正常都不删历史；
    详情里能看全部，状态筛选「挂底记录」按历史查（补齐了也查得到）。
    同步合并按条目 id 并集（见 mergeForSync），旧 snagDate/snagHistory 自动迁进来。 */
-var HISTORY_TYPES=["挂底","遗失","损坏","送人","其他","补货","数量调整"];
+var HISTORY_TYPES=["挂底","遗失","损坏","送人","其他","补货","新增","数量调整","编辑参数"];
 function todayStr(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function cleanHistoryEntry(e){
   if(!e || typeof e!=="object") return null;
   var type=HISTORY_TYPES.indexOf(e.type)>=0?e.type:"其他";
   var date=/^\d{4}-\d{2}-\d{2}$/.test(String(e.date||""))?String(e.date):todayStr();
   var out={ id:String(e.id||("h-"+date+"-"+type+"-"+(Number(e.delta)||0))), date:date, ts:Number(e.ts)||0, type:type, delta:Number(e.delta)||0 };
+  if(/^\d{2}:\d{2}$/.test(String(e.time||""))) out.time=String(e.time);
   if(e.qtyAfter!=null && !isNaN(Number(e.qtyAfter))) out.qtyAfter=Number(e.qtyAfter);
   if(e.unit) out.unit=String(e.unit);
+  if(e.packText) out.packText=String(e.packText);
+  if(e.source) out.source=String(e.source);
   if(e.note) out.note=String(e.note);
   return out;
 }
@@ -912,10 +915,17 @@ function cleanHistory(l){
 }
 function historyOf(l){ cleanHistory(l); return Array.isArray(l.history)?l.history:[]; }
 function hasHistoryType(l,type){ return historyOf(l).some(function(e){ return e.type===type; }); }
-function addHistory(l,type,delta,note){
+/* 每条历史记清楚：日期+时分、动作/原因、数量变化（带单位）、变化后剩余（软饵带折合盒数）、
+   来源场景（清单/详情/出钓包/编辑表单）、备注。详情倒序逐条显示，一眼看清。 */
+function addHistory(l,type,delta,note,source){
   cleanHistory(l);
   if(!Array.isArray(l.history)) l.history=[];
-  var e={ id:"h-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), date:todayStr(), ts:Date.now(), type:type, delta:delta, qtyAfter:qtyOf(l), unit:packCountOf(l)?packUnitOf(l):unitOf(l) };
+  var now=new Date();
+  var e={ id:"h-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), date:todayStr(),
+    time:String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"),
+    ts:Date.now(), type:type, delta:delta, qtyAfter:qtyOf(l), unit:packCountOf(l)?packUnitOf(l):unitOf(l) };
+  if(packCountOf(l)) e.packText=packBreakText(l);
+  if(source) e.source=String(source);
   if(note) e.note=String(note);
   l.history.push(e);
   cleanHistory(l);
@@ -1400,9 +1410,10 @@ function render(){
       +'<div class="card-foot"><div class="price">'+money(Number(l.price)||0)+' <small>/ '+esc(unitOf(l))+(packCountOf(l)&&Number(l.price)?' · 约'+money((Number(l.price)||0)/packCountOf(l))+'/'+esc(packUnitOf(l)):'')+'</small></div>'
       +'<div class="qty"><button onclick="changeQty(\''+l.id+'\',-1)" aria-label="减少数量">−</button><b>'+qtyOf(l)+'<small class="qty-unit">'+esc(packCountOf(l)?packUnitOf(l):unitOf(l))+'</small></b><button onclick="changeQty(\''+l.id+'\',1)" aria-label="增加数量">+</button></div></div>'
       +(packCountOf(l)?'<div class="pack-line">每'+esc(unitOf(l))+packCountOf(l)+esc(packUnitOf(l))+' · <b>'+esc(packBreakText(l))+'</b></div>':'')
+      +(function(){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); return hs.length?'<div class="pack-line">🎣 挂底 '+hs.length+' 次 · 最近 '+esc(hs[hs.length-1].date)+'</div>':''; })()
       +'<div class="card-actions"><button class="icon-btn fav-btn'+(l.favorite?' on':'')+'" onclick="toggleFav(\''+l.id+'\')" aria-label="收藏">'+(l.favorite?'★':'☆')+'</button><button class="icon-btn trip-btn'+(inAnyTrip(l.id)?' on':'')+'" onclick="openTripPicker(\''+l.id+'\')" aria-label="出钓包">🎒'+(tripBagNamesFor(l.id).length>1?tripBagNamesFor(l.id).length:"")+'</button><button class="icon-btn" onclick="openDetail(\''+l.id+'\')">详情</button>'
       +(specialFilter==="trip"&&activeTripBag()?'<button class="icon-btn" onclick="removeFromActiveTripBag(\''+l.id+'\')">移出此包</button>':'')
-      +(qtyOf(l)>0?'<button class="icon-btn" onclick="openReason(\''+l.id+'\')">🎣 标记减少</button>':'<button class="icon-btn" onclick="restoreLure(\''+l.id+'\')">补货恢复</button>')
+      +(qtyOf(l)>0?'<button class="icon-btn" onclick="openReason(\''+l.id+'\',qtySource())">🎣 标记减少</button>':'<button class="icon-btn" onclick="restoreLure(\''+l.id+'\')">补货恢复</button>')
       +'<button class="icon-btn" onclick="openEdit(\''+l.id+'\')">编辑</button><button class="icon-btn danger" onclick="removeLure(\''+l.id+'\')">删除</button></div>'
       +'</article>';
   }).join("")+'</div>'
@@ -1468,25 +1479,32 @@ function saveLure(e){ e.preventDefault();
   /* 填了每盒只数的款，数量框填的是总只数；盒数 qty 由总只数向上取整算出兼容旧版 */
   if(data.unit!=="只" && data.packCount>0){ data.totalPieces=data.qty; data.qty=data.totalPieces>0?Math.ceil(data.totalPieces/data.packCount):0; }
   cleanPack(data);
-  if(editingId){ var l=find(editingId); var oldQty=qtyOf(l); var oldStatus=l.status; for(var k in data) l[k]=data[k]; if(data.totalPieces==null) delete l.totalPieces; cleanPack(l);
+  if(editingId){ var l=find(editingId); var oldQty=qtyOf(l); var oldStatus=l.status;
+    var FIELD_LABELS={name:"名称",brand:"品牌",type:"类型",color:"颜色",weight:"克重",length:"长度",depth:"泳层",unit:"单位",packCount:"每盒只数",price:"单价",box:"饵盒位置",target:"目标鱼",status:"状态"};
+    var changedFields=[];
+    Object.keys(FIELD_LABELS).forEach(function(fk){ if(String(l[fk]==null?"":l[fk])!==String(data[fk]==null?"":data[fk])) changedFields.push(FIELD_LABELS[fk]+" "+(l[fk]==null||l[fk]===""?"空":l[fk])+"→"+(data[fk]==null||data[fk]===""?"空":data[fk])); });
+    for(var k in data) l[k]=data[k]; if(data.totalPieces==null) delete l.totalPieces; cleanPack(l);
     var newQty=qtyOf(l);
-    if(newQty>oldQty) addHistory(l,"补货",newQty-oldQty,"");
-    else if(newQty<oldQty) addHistory(l,"数量调整",newQty-oldQty,"");
+    if(newQty>oldQty) addHistory(l,"补货",newQty-oldQty,"","编辑表单");
+    else if(newQty<oldQty) addHistory(l,"数量调整",newQty-oldQty,"","编辑表单");
+    if(changedFields.length) addHistory(l,"编辑参数",0,changedFields.join("；"),"编辑表单");
     if(newQty>0 && oldStatus!=="正常" && data.status===oldStatus) l.status="正常";
     toast("已更新「"+data.name+"」"); }
-  else { data.id=nextTbId(); data.createdAt=Date.now(); lures.unshift(data); toast("已添加「"+data.name+"」，编号 "+numOf(data)+"，已自动保存"); }
+  else { data.id=nextTbId(); data.createdAt=Date.now(); cleanPack(data); addHistory(data,"新增",qtyOf(data),"","编辑表单"); lures.unshift(data); toast("已添加「"+data.name+"」，编号 "+numOf(data)+"，已自动保存"); }
   formPhotoData=null; document.getElementById("photoPreviewWrap").classList.remove("show"); document.getElementById("photoPreview").removeAttribute("src");
   closeModal("formModal"); render(); }
 function find(id){ for(var i=0;i<lures.length;i++) if(lures[i].id===id) return lures[i]; return null; }
 /* 减数量先选原因（挂底默认/遗失/损坏/送人/其他，可备注），选完数量 −1 并记历史；
    加数量直接 +1 记「补货」。软饵填了每盒只数的按只加减。 */
 var REASON_TYPES=["挂底","遗失","损坏","送人","其他"];
-var reasonItemId=null;
+var reasonItemId=null; var reasonSource="清单";
 function applyQtyDelta(l,d){ if(packCountOf(l)){ l.totalPieces=Math.max(0,totalPiecesOf(l)+d); cleanPack(l); } else l.qty=Math.max(0,(Number(l.qty)||0)+d); }
+function qtySource(){ return specialFilter==="trip"?"出钓包":"清单"; }
 function changeQty(id,d){ var l=find(id); if(!l) return;
-  if(d<0){ openReason(id); return; }
-  applyQtyDelta(l,d); if(qtyOf(l)>0) l.status="正常"; addHistory(l,"补货",d,""); render(); }
-function openReason(id){ var l=find(id); if(!l) return;
+  if(d<0){ openReason(id,qtySource()); return; }
+  applyQtyDelta(l,d); if(qtyOf(l)>0) l.status="正常"; addHistory(l,"补货",d,"",qtySource()); render(); }
+function openReason(id,source){ var l=find(id); if(!l) return;
+  reasonSource=source||qtySource();
   if(qtyOf(l)<=0){ toast("「"+l.name+"」已经没库存了"); return; }
   reasonItemId=id;
   document.getElementById("reasonTitle").textContent="减少数量 · "+(numOf(l)!=null?numOf(l)+"号 ":"")+l.name;
@@ -1501,11 +1519,11 @@ function applyReason(reason){ var l=find(reasonItemId); if(!l){ closeModal("reas
   applyQtyDelta(l,-1);
   if(qtyOf(l)<=0){ l.status=reason==="挂底"?"已挂底":reason==="遗失"?"已遗失":reason==="损坏"?"已损坏":"正常"; }
   else l.status="正常";
-  addHistory(l,reason,-1,note);
+  addHistory(l,reason,-1,note,reasonSource);
   closeModal("reasonModal"); closeModal("detailModal"); render();
   toast("「"+l.name+"」"+reason+"，数量 −1"+(packCountOf(l)?packUnitOf(l):"")+"，已记入历史"); }
-function markLost(id){ openReason(id); }
-function restoreLure(id){ var l=find(id); if(!l) return; var before=qtyOf(l); l.status="正常"; if(before<=0){ applyQtyDelta(l,1); addHistory(l,"补货",1,""); } render(); toast(before<=0?"已补货 +1，历史记录保留":"已恢复正常，历史记录保留"); }
+function markLost(id){ openReason(id,qtySource()); }
+function restoreLure(id){ var l=find(id); if(!l) return; var before=qtyOf(l); l.status="正常"; if(before<=0){ applyQtyDelta(l,1); addHistory(l,"补货",1,"",qtySource()); } render(); toast(before<=0?"已补货 +1，历史记录保留":"已恢复正常，历史记录保留"); }
 function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ if(syncState.explicitDeletedIds.indexOf(id)<0) syncState.explicitDeletedIds.push(id); saveSyncState(); lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
 function normLureName(n){ return String(n||"").replace(/\d+(\.\d+)?\s*(克|g|G)/g,"").replace(/\s+/g,"").trim(); }
 function weightOptions(l){
@@ -1559,7 +1577,7 @@ function renderWeightOpts(l){
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(numOf(l)!=null?"编号 "+numOf(l)+" · ":"")+(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
-  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],[packCountOf(l)?("每"+unitOf(l)+"单价"):"单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"],["收藏",l.favorite?"★ 常用":"—"],["出钓包",tripBagNamesFor(l.id).length?tripBagNamesFor(l.id).join("、"):"—"],["最近挂底",(function(){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); return hs.length?hs[hs.length-1].date:"—"; })()]];
+  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],[packCountOf(l)?("每"+unitOf(l)+"单价"):"单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"],["收藏",l.favorite?"★ 常用":"—"],["出钓包",tripBagNamesFor(l.id).length?tripBagNamesFor(l.id).join("、"):"—"],["挂底记录",(function(){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); return hs.length?(hs.length+" 次 · 最近 "+hs[hs.length-1].date):"—"; })()]];
   document.getElementById("dList").innerHTML=rows.filter(function(r){return r[1]!=="—"&&r[1]!=null&&r[1]!=="";}).map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   var db=document.getElementById("dDoubt"); if(db) db.style.display=DOUBT_IDS[l.id]?"block":"none";
@@ -1568,9 +1586,9 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   var hist=historyOf(l).slice().reverse();
   var dh=document.getElementById("dHistory");
   if(dh) dh.innerHTML="<h3>历史记录"+(hist.length?"（"+hist.length+" 条，补齐数量也不消失）":"")+"</h3>"+(hist.length?'<div class="history-list">'+hist.map(function(e){
-    return '<div class="history-item"><span class="h-date">'+esc(e.date)+'</span><span class="h-type">'+esc(e.type)+'</span><span class="h-delta">'+(e.delta>0?"＋"+e.delta:"−"+Math.abs(e.delta))+esc(e.unit||"")+'</span>'+(e.qtyAfter!=null?'<span class="h-after">剩 '+e.qtyAfter+esc(e.unit||"")+'</span>':"")+(e.note?'<span class="h-note">'+esc(e.note)+'</span>':"")+'</div>';
+    return '<div class="history-item"><span class="h-date">'+esc(e.date)+(e.time?" "+esc(e.time):"")+'</span><span class="h-type">'+esc(e.type)+'</span>'+(e.delta?'<span class="h-delta">'+(e.delta>0?"＋"+e.delta:"−"+Math.abs(e.delta))+esc(e.unit||"")+'</span>':"")+(e.qtyAfter!=null?'<span class="h-after">剩 '+e.qtyAfter+esc(e.unit||"")+(e.packText?"（"+esc(e.packText)+"）":"")+'</span>':"")+(e.source?'<span class="h-after">'+esc(e.source)+'</span>':"")+(e.note?'<span class="h-note">'+esc(e.note)+'</span>':"")+'</div>';
   }).join("")+"</div>":'<p class="history-empty">还没有记录。点减号选挂底/遗失等原因，或点加号补货，都会记在这里。</p>');
-  document.getElementById("dLostBtn").onclick=function(){ openReason(id); };
+  document.getElementById("dLostBtn").onclick=function(){ openReason(id,"详情"); };
   document.getElementById("dEditBtn").onclick=function(){ openEdit(id); };
   document.getElementById("detailModal").classList.add("open"); }
 function syncModalState(){ var open=document.querySelectorAll(".modal.open").length>0; document.body.classList.toggle("modal-open",open); if(open && typeof closeExport==="function") closeExport(); }
