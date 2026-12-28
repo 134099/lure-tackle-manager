@@ -176,7 +176,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .detail-img{width:100%;max-height:min(38vh,320px);object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
 .card .brand{color:var(--muted);font-size:13px;margin-top:2px}
 .id-badge{display:inline-block;vertical-align:2px;margin-left:6px;padding:1px 7px;border-radius:6px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
-.grid.compact .id-badge{font-size:10px;padding:0 6px;margin-left:5px}
+.grid.compact .id-badge{font-size:11px;padding:0 6px;margin-left:5px}
 .specs{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:13px;background:var(--card2);border-radius:12px;padding:10px 12px}
 .specs div span{color:var(--muted);display:block;font-size:11px;font-weight:700}
 .specs div b{font-weight:700}
@@ -210,10 +210,10 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .grid.compact .meta{font-size:11px}
 .grid.compact .meta span{padding:3px 7px}
 .grid.compact .card-foot{padding-top:7px}
-.grid.compact .qty button{width:30px;height:30px;min-height:30px;font-size:16px}
+.grid.compact .qty button{width:38px;height:38px;min-height:38px;font-size:17px}
 .grid.compact .qty b{min-width:26px;font-size:14px}
 .grid.compact .price{font-size:15px}
-.grid.compact .icon-btn{padding:5px 10px;font-size:12px;min-height:30px}
+.grid.compact .icon-btn{padding:7px 11px;font-size:12.5px;min-height:38px}
 .load-more{margin:16px auto 4px;text-align:center}
 .load-more p{color:var(--muted);font-size:13px;margin:0 0 9px}
 .load-more-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -325,11 +325,11 @@ html,body{overflow-x:clip}
   .meta span{padding:3px 7px}
   .notes{-webkit-line-clamp:1;font-size:12px}
   .card-foot{padding-top:7px}
-  .qty button{width:30px;height:30px;min-height:30px;font-size:16px}
+  .qty button{width:38px;height:38px;min-height:38px;font-size:17px}
   .qty b{min-width:26px;font-size:14px}
   .price{font-size:15px}
   .card-actions{gap:5px}
-  .icon-btn{padding:5px 10px;font-size:12px;min-height:30px}
+  .icon-btn{padding:7px 11px;font-size:12.5px;min-height:38px}
   .form{grid-template-columns:1fr}
   .back-top{right:12px;bottom:12px;width:46px;height:46px;min-height:46px}
   .footer-note{margin-top:18px;font-size:12px}
@@ -502,7 +502,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
           <input class="hidden-input" type="file" id="importFile" accept=".json,.csv,application/json,text/csv" onchange="importFile(event)">
         </div>
         <button class="btn btn-ghost" id="syncBtn" onclick="onSyncButton()">☁️ 同步<span class="sync-dot" id="syncDot" aria-hidden="true"></span></button>
-        <button class="btn btn-home" onclick="showCover()" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="#c9ccd1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2V19a1.5 1.5 0 0 1-1.5 1.5H14v-6h-4v6H5.5A1.5 1.5 0 0 1 4 19Z"/></svg><span>Home</span></button>
+        <button class="btn btn-home" onclick="showCover()" aria-label="回到封面"><svg viewBox="0 0 24 24" fill="none" stroke="#c9ccd1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2V19a1.5 1.5 0 0 1-1.5 1.5H14v-6h-4v6H5.5A1.5 1.5 0 0 1 4 19Z"/></svg><span>封面</span></button>
       </div>
       <div class="sync-line" id="syncLine" onclick="onSyncLineClick()"><span id="syncStatusText">未登录</span><button type="button" class="sync-logout" id="syncLogout" style="display:none" onclick="confirmLogoutGitHub()">退出登录</button></div>
       <div class="hero-note"><span>💡</span><span>小提示：改数量、标记挂底、加新饵都会自动保存在这台设备的浏览器里，刷新不会丢；换设备或清理浏览器数据前，先导出一份 JSON 备份。</span></div>
