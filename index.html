@@ -231,11 +231,12 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 #detailModal .sheet,#formModal .sheet{padding-bottom:0}
 #detailModal .sheet-actions,#formModal .sheet-actions{position:sticky;bottom:0;z-index:3;background:var(--card);border-top:1px solid var(--line);margin:14px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));flex-wrap:nowrap}
 #detailModal .sheet-actions .btn,#formModal .sheet-actions .btn{flex:1;min-height:48px;white-space:nowrap;padding-left:8px;padding-right:8px}
-/* 整款删除只放详情底部：主操作一行，删除单独一行红色描边，与关闭/标记减少/编辑分开防误触；清单卡片上不放 */
-#detailModal .sheet-actions{flex-direction:column;gap:9px}
+/* 整款删除只放详情内容最底部小字弱化，与吸底主操作拉开距离防误触；清单卡片上不放。
+   吸底区只留关闭/收藏/出钓包/标记减少/编辑，删除不在吸底区、不做大红色整行。 */
 #detailModal .detail-main-actions{display:flex;gap:6px;flex-wrap:nowrap;min-width:0}
 #detailModal .detail-main-actions .btn{min-width:0;font-size:13px;padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
-#detailModal .btn-danger-outline{flex:none;width:100%;min-height:44px;background:transparent;color:var(--red);border:1px solid var(--red)}
+#detailModal .detail-delete-row{text-align:center;margin:30px 0 2px}
+#detailModal .detail-delete-btn{background:transparent;border:none;color:var(--muted);font-size:13px;padding:8px 16px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:700px){.modal{place-items:center;padding:18px}.sheet{border-radius:22px}}
 .sheet h2{margin:0 0 4px;font-size:20px}.sheet>p{color:var(--muted);margin:0 0 14px;font-size:13px}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:11px}
@@ -355,6 +356,7 @@ html,body{overflow-x:clip}
 .grid.compact .c-spec{display:inline-flex;gap:4px;align-items:baseline;white-space:nowrap}
 .grid.compact .c-spec span{color:var(--muted);font-size:11px;font-weight:700}
 .grid.compact .c-spec b{color:var(--ink);font-weight:700}
+.grid.compact .c-target{font-size:11.5px;color:var(--muted);line-height:1.4}
 .grid.compact .c-snag{font-size:11.5px;color:#fdba74}
 .grid.compact .card-foot{grid-column:1/-1;border-top:1px solid var(--line);padding-top:6px;flex-wrap:nowrap}
 .grid.compact .price{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -677,13 +679,13 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
     <div class="detail-list" id="dList"></div>
     <p id="dNotes" style="color:var(--muted);font-size:14px"></p>
     <div class="history-box" id="dHistory"></div>
+    <div class="detail-delete-row"><button class="detail-delete-btn" id="dDeleteBtn">删除这款饵</button></div>
     <div class="sheet-actions">
       <div class="detail-main-actions">
         <button class="btn btn-light" onclick="closeModal('detailModal')">关闭</button>
         <button class="btn btn-light" id="dFavBtn">☆ 收藏</button><button class="btn btn-light" id="dTripBtn">🎒 出钓包</button><button class="btn btn-light" id="dLostBtn">标记减少</button>
         <button class="btn btn-teal" id="dEditBtn">编辑</button>
       </div>
-      <button class="btn btn-danger-outline" id="dDeleteBtn">删除这款饵</button>
     </div>
   </div>
 </div>
@@ -1674,8 +1676,8 @@ function render(){
         +'<span class="tp-step"><button type="button" aria-label="少带" onclick="stepBagQty(\''+l.id+'\',-1)"'+(bring<=1?" disabled":"")+'>−</button><b>'+bring+'<small>'+unit2+'</small></b><button type="button" aria-label="多带" onclick="stepBagQty(\''+l.id+'\',1)"'+(bring>=stock2?" disabled":"")+'>+</button></span></div>';
     }
     if(viewMode==="compact"){
-      /* 紧凑卡四行：名称编号+状态 / 类型品牌参数 / 价格+数量加减 / 操作按钮。
-         目标鱼、购入日期、备注在详情里看，紧凑列表不占行。 */
+      /* 紧凑卡：名称编号+状态 / 类型品牌参数 / 目标鱼小字一行 / 价格+数量加减 / 操作按钮。
+         目标鱼是选饵关键信息，用户要求卡片上要有；购入日期、备注在详情里看。 */
       var sub=[];
       sub.push('<span class="badge c-'+esc(l.type)+'">'+esc(l.type)+'</span>');
       if(l.brand) sub.push('<span class="c-brand">'+esc(l.brand)+'</span>');
@@ -1685,6 +1687,7 @@ function render(){
       return '<article class="card">'+thumb
         +'<div class="c-head"><h3>'+esc(l.name)+(numOf(l)!=null?'<span class="id-badge">'+numOf(l)+'</span>':'')+'</h3><span class="status '+statusClass(l)+'">'+statusLabel(l)+'</span></div>'
         +'<div class="c-sub">'+sub.join("")+'</div>'
+        +(l.target?'<div class="c-target">🐟 '+esc(l.target)+'</div>':'')
         +(tripDistText(l)?'<div class="c-tripdist">'+esc(tripDistText(l))+'</div>':'')
         +(snagSummary(l)?'<div class="c-snag">'+esc(snagSummary(l))+'</div>':'')
         +'<div class="card-foot">'+price+qty+'</div>'
