@@ -233,8 +233,9 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 #detailModal .sheet-actions .btn,#formModal .sheet-actions .btn{flex:1;min-height:48px;white-space:nowrap;padding-left:8px;padding-right:8px}
 /* 整款删除只放详情内容最底部小字弱化，与吸底主操作拉开距离防误触；清单卡片上不放。
    吸底区只留关闭/收藏/出钓包/标记减少/编辑，删除不在吸底区、不做大红色整行。 */
-#detailModal .detail-main-actions{display:flex;gap:6px;flex-wrap:nowrap;min-width:0}
-#detailModal .detail-main-actions .btn{min-width:0;font-size:13px;padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
+#detailModal .detail-main-actions{display:flex;gap:5px;flex-wrap:nowrap;min-width:0;width:100%}
+#detailModal .detail-main-actions .btn{min-width:0;min-height:48px;font-size:13px;padding-left:2px;padding-right:2px;white-space:nowrap;overflow:visible;text-overflow:clip}
+#detailModal .detail-main-actions .btn:nth-child(1){flex:.85}#detailModal .detail-main-actions .btn:nth-child(2){flex:1}#detailModal .detail-main-actions .btn:nth-child(3){flex:1.35}#detailModal .detail-main-actions .btn:nth-child(4){flex:.9}#detailModal .detail-main-actions .btn:nth-child(5){flex:.9}
 #detailModal .detail-delete-row{text-align:center;margin:30px 0 2px}
 #detailModal .detail-delete-btn{background:transparent;border:none;color:var(--muted);font-size:13px;padding:8px 16px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:700px){.modal{place-items:center;padding:18px}.sheet{border-radius:22px}}
@@ -683,7 +684,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
     <div class="sheet-actions">
       <div class="detail-main-actions">
         <button class="btn btn-light" onclick="closeModal('detailModal')">关闭</button>
-        <button class="btn btn-light" id="dFavBtn">☆ 收藏</button><button class="btn btn-light" id="dTripBtn">🎒 出钓包</button><button class="btn btn-light" id="dLostBtn">标记减少</button>
+        <button class="btn btn-light" id="dFavBtn">☆收藏</button><button class="btn btn-light" id="dTripBtn">🎒出钓包</button><button class="btn btn-light" id="dLostBtn">减少</button>
         <button class="btn btn-teal" id="dEditBtn">编辑</button>
       </div>
     </div>
@@ -1946,8 +1947,8 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dList").innerHTML=rows.filter(function(r){return r[1]!=="—"&&r[1]!=null&&r[1]!=="";}).map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   var db=document.getElementById("dDoubt"); if(db) db.style.display=DOUBT_IDS[l.id]?"block":"none";
-  var fv=document.getElementById("dFavBtn"); fv.textContent=l.favorite?"★ 已收藏":"☆ 收藏"; fv.onclick=function(){ toggleFav(id); };
-  var tp=document.getElementById("dTripBtn"); var tbn=tripBagNamesFor(id); tp.textContent=tbn.length?("🎒 "+tbn.join("、")):"🎒 出钓包"; tp.onclick=function(){ openTripPicker(id); };
+  var fv=document.getElementById("dFavBtn"); fv.textContent=l.favorite?"★收藏":"☆收藏"; fv.onclick=function(){ toggleFav(id); };
+  var tp=document.getElementById("dTripBtn"); tp.textContent="🎒出钓包"; /* 包名分布在详情字段里显示，按钮文字固定防截断 */ tp.onclick=function(){ openTripPicker(id); };
   var hist=historyOf(l).slice().reverse();
   var dh=document.getElementById("dHistory");
   if(dh) dh.innerHTML="<h3>历史记录"+(hist.length?"（"+hist.length+" 条，补齐数量也不消失）":"")+"</h3>"+(hist.length?'<p class="history-empty" style="margin:0 0 8px">记录只是记录：点「删记录」只删那一条，不删饵、数量不变。</p><div class="history-list">'+hist.map(function(e){
