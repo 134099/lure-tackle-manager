@@ -143,6 +143,7 @@ select{border-radius:999px;padding:9px 12px;background:var(--card2);max-width:10
 .wdist-none{font-size:12px;color:var(--muted)}
 /* 类型+克重筛选收纳：收起时只占一行快捷按钮，展开才露全部类型/克重标签，手机上不占地方 */
 .filter-quick{margin-top:12px;display:flex;gap:7px;align-items:center}
+.filter-toggle:disabled{opacity:.55}
 .filter-toggle{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:800;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .filter-quick .chip{min-height:44px;padding:10px 16px;flex:none}
 .filter-panel[hidden]{display:none!important}
@@ -1052,10 +1053,13 @@ function mergeHistoryInto(target, source){
   return target;
 }
 
-/* 类型→克重二级筛选：选了类型后，克重排只列该类型实际有的克重（带款数），点克重再筛一遍；
-   切换类型或清除筛选时克重重置为全部。weightFilter 为 null 表示全部克重。 */
-var weightFilter=null;
-var lengthFilter=null; /* 软饵类按长度筛：null=全部长度，数字=厘米数，"none"=未标长度 */
+/* 类型→二级筛选：选了类型后，按该类型自己的维度弹二级选择（带款数），点一个再筛一遍；
+   维度按钓友实际分：硬饵/铅头钩按克重，软饵类按长度cm，鱼线按线号，鱼竿按竿长，
+   渔轮按型号，曲柄钩/飞蝇钩按号数，饵盒/背包/配件工具/防晒服/其他无二级（按钮显示「无」禁用）。
+   没选类型时单独点二级按钮仍是全清单克重。切换类型或清除筛选时二级重置为全部。
+   subFilter 为 null 表示全部，"none" 表示未标该维度，subFilterDim 记当前维度 key。 */
+var subFilter=null;
+var subFilterDim=null;
 var lastTypeForWeight="";
 /* 软饵类不看克重看长度：T尾/软饵/卷尾/面条虫等二级筛选改按长度（cm），其他类型仍按克重 */
 var SOFT_TYPES=["软饵","T尾","卷尾","面条虫","软虫","浮水软虫","叉尾"];
@@ -1092,9 +1096,63 @@ function lengthText(l){
   var raw=String(l.length||"").trim(); if(!raw) return "";
   return /[a-zA-Z厘米毫米寸]/.test(raw)?raw:(raw+" mm");
 }
-/* 类型/克重双快捷按钮+弹层：平时一行两个按钮，弹层默认收起、同时只开一个。
-   选了品类自动弹出该品类的克重选择；单独点克重按钮，未选品类时弹全清单克重
-   （选一个克重出所有该克重的不同种类饵），已选品类时只弹该品类克重。选完克重自动收起。 */
+
+/* 二级筛选维度表：key 决定取值/格式，label 是按钮和弹层上写的字 */
+var SUB_DIMS={
+  weight:{key:"weight",label:"克重"},
+  length:{key:"length",label:"长度"},
+  lineNo:{key:"lineNo",label:"线号"},
+  rodLen:{key:"rodLen",label:"竿长"},
+  reelModel:{key:"reelModel",label:"型号"},
+  hookNo:{key:"hookNo",label:"号数"}
+};
+var NO_SUB_TYPES=["饵盒","配件工具","背包","防晒服","其他"];
+function subDimOf(t){
+  if(!t) return SUB_DIMS.weight; /* 没选类型：全清单克重 */
+  if(isSoftType(t)) return SUB_DIMS.length;
+  if(t==="鱼线") return SUB_DIMS.lineNo;
+  if(t==="鱼竿") return SUB_DIMS.rodLen;
+  if(t==="渔轮") return SUB_DIMS.reelModel;
+  if(t==="曲柄钩"||t==="飞蝇钩") return SUB_DIMS.hookNo;
+  if(NO_SUB_TYPES.indexOf(t)>-1) return null;
+  return SUB_DIMS.weight; /* 米诺/铅笔/之字狗/波爬/VIB/亮片/铁板/复合亮片/铅头钩及未知类型 */
+}
+/* 某款在某维度上的值，没有就返回 null（归「未标」）。
+   线号/钩号/轮型号数据里写在颜色（规格）字段，确切解析：鱼线「1.5号」「樱桃粉 150米/0.6」，
+   曲柄钩「平打加强10#」，飞蝇钩「16号」「18#…」，渔轮「24款VANFORD 2500SHG」取 2500SHG。 */
+function subValueOf(l,dimKey){
+  if(dimKey==="weight"){
+    if(l.weight==null||l.weight==="") return null;
+    var w=Number(l.weight); return isNaN(w)?null:w;
+  }
+  if(dimKey==="length"||dimKey==="rodLen") return lengthCmOf(l); /* 竿长也存厘米数，显示时换米 */
+  var spec=String(l.color||"")+" "+String(l.name||"");
+  if(dimKey==="lineNo"){
+    var m=/(\d+(?:\.\d+)?)\s*号/.exec(spec);
+    if(!m) m=/\/\s*(\d+(?:\.\d+)?)\s*$/.exec(String(l.color||"").trim());
+    return m?parseFloat(m[1]):null;
+  }
+  if(dimKey==="hookNo"){
+    var h=/(\d+)\s*(?:号|#)/.exec(spec);
+    return h?parseInt(h[1],10):null;
+  }
+  if(dimKey==="reelModel"){
+    var r=/\b(\d{4}[A-Za-z]*)\b/.exec(spec);
+    return r?r[1].toUpperCase():null;
+  }
+  return null;
+}
+function subValueText(dimKey,v){
+  if(dimKey==="weight") return v+"克";
+  if(dimKey==="length") return v+"cm";
+  if(dimKey==="lineNo"||dimKey==="hookNo") return v+"号";
+  if(dimKey==="rodLen"){ var m=Math.round(v)/100; return (Math.round(m*100)/100)+"m"; }
+  return String(v);
+}
+/* 类型/二级双快捷按钮+弹层：平时一行两个按钮，弹层默认收起、同时只开一个。
+   选了品类自动弹出该品类维度的二级选择（鱼线弹线号、鱼竿弹竿长…），无二级的品类不弹；
+   单独点二级按钮，未选品类时弹全清单克重（选一个克重出所有该克重的不同种类饵）。
+   选完自动收起，二级按钮文字随维度变（克重/长度/线号/竿长/型号/号数/无）。 */
 var openPanel=null;
 function applyPanels(){
   var tp=document.getElementById("typePanel"), wp=document.getElementById("weightPanel");
@@ -1104,9 +1162,16 @@ function applyPanels(){
   if(tt) tt.setAttribute("aria-expanded", openPanel==="type"?"true":"false");
   if(wt) wt.setAttribute("aria-expanded", openPanel==="weight"?"true":"false");
 }
-function togglePanel(which){ openPanel=(openPanel===which?null:which); refreshFilters(); }
-function setWeight(w){ weightFilter=w; openPanel=null; render(); }
-function setLength(v){ lengthFilter=v; openPanel=null; render(); }
+function togglePanel(which){
+  if(which==="weight" && !subDimOf(document.getElementById("fType").value)) return; /* 该类型无二级，按钮禁用、弹层不开 */
+  openPanel=(openPanel===which?null:which); refreshFilters();
+}
+function setSub(v){
+  subFilter=v;
+  var dim=subDimOf(document.getElementById("fType").value);
+  subFilterDim=(v==null||!dim)?null:dim.key;
+  openPanel=null; render();
+}
 function refreshFilters(){
   var ft=document.getElementById("fType"), fb=document.getElementById("fBox");
   var curT=ft.value, curB=fb.value;
@@ -1126,54 +1191,57 @@ function refreshFilters(){
   var counts={}; lures.forEach(function(l){ counts[l.type]=(counts[l.type]||0)+1; });
   dist.innerHTML='<button class="chip'+(curT===""?" active":"")+'" onclick="setType(\'\')">全部<i>'+lures.length+' 款</i></button>'+
     TYPES.filter(function(t){return counts[t];}).map(function(t){return '<button class="chip'+(curT===t?" active":"")+'" onclick="setType(\''+t+'\')">'+t+'<i>'+counts[t]+' 款</i></button>';}).join("");
-  /* 二级排：软饵类按长度、其他按克重；类型变了就重置二级筛选，只列当前类型实际有的值，带款数 */
-  if(curT!==lastTypeForWeight){ lastTypeForWeight=curT; weightFilter=null; lengthFilter=null; }
+  /* 二级排：按当前类型的维度（克重/长度/线号/竿长/型号/号数），只列实际有的值、带款数；
+     类型变了就重置二级筛选；无二级的类型不弹层、按钮显示「无」并禁用；
+     该类型里没标这个维度的款归「未标…」可选（没选类型查全清单克重时不列未标，免得混进一堆非饵） */
+  if(curT!==lastTypeForWeight){ lastTypeForWeight=curT; subFilter=null; subFilterDim=null; }
   var wdist=document.getElementById("wdist");
-  var hasWeights=false;
-  var byLength=isSoftType(curT);
-  if(wdist && byLength){
-    var lcounts={}, noneCount=0;
-    lures.forEach(function(l){
-      if(l.type!==curT) return;
-      var cm=lengthCmOf(l);
-      if(cm==null) noneCount++; else lcounts[cm]=(lcounts[cm]||0)+1;
-    });
-    var ls=Object.keys(lcounts).map(Number).sort(function(a,b){return a-b;});
-    hasWeights=true; /* 长度弹层总能打开，未标长度也可选，不让款消失 */
-    if(lengthFilter!=null && lengthFilter!=="none" && !lcounts[lengthFilter]) lengthFilter=null;
-    if(lengthFilter==="none" && !noneCount) lengthFilter=null;
-    wdist.innerHTML='<span class="wdist-label">长度</span>'
-      +'<button class="chip'+(lengthFilter==null?" active":"")+'" onclick="setLength(null)">全部长度</button>'
-      +ls.map(function(v){return '<button class="chip'+(lengthFilter===v?" active":"")+'" onclick="setLength('+v+')">'+v+'cm<i>'+lcounts[v]+' 款</i></button>';}).join("")
-      +(noneCount?'<button class="chip'+(lengthFilter==="none"?" active":"")+'" onclick="setLength(\'none\')">未标长度<i>'+noneCount+' 款</i></button>':"");
-  }
-  else if(wdist){
-    var wcounts={};
+  var dim=subDimOf(curT);
+  var hasSub=false;
+  if(wdist && dim){
+    var scounts={}, noneCount=0;
     lures.forEach(function(l){
       if(curT && l.type!==curT) return;
-      if(l.weight==null || l.weight==="") return;
-      var w=Number(l.weight); if(isNaN(w)) return;
-      wcounts[w]=(wcounts[w]||0)+1;
+      var v=subValueOf(l,dim.key);
+      if(v==null){ if(curT) noneCount++; return; }
+      scounts[v]=(scounts[v]||0)+1;
     });
-    var ws=Object.keys(wcounts).map(Number).sort(function(a,b){return a-b;});
-    hasWeights=ws.length>0;
-    if(ws.length===0){ weightFilter=null; wdist.innerHTML=curT?'<span class="wdist-label">克重</span><span class="wdist-none">该类型无克重</span>':""; }
-    else{
-      if(weightFilter!=null && !wcounts[weightFilter]) weightFilter=null;
-      wdist.innerHTML='<span class="wdist-label">克重</span>'
-        +'<button class="chip'+(weightFilter==null?" active":"")+'" onclick="setWeight(null)">全部克重</button>'
-        +ws.map(function(w){return '<button class="chip'+(weightFilter===w?" active":"")+'" onclick="setWeight('+w+')">'+w+'克<i>'+wcounts[w]+' 款</i></button>';}).join("");
+    var svals=Object.keys(scounts).map(function(k){ return dim.key==="reelModel"?k:Number(k); });
+    svals.sort(function(a,b){ return dim.key==="reelModel"?(parseInt(a,10)-parseInt(b,10)||String(a).localeCompare(String(b))):a-b; });
+    hasSub=svals.length>0;
+    if(subFilter!=null && subFilter!=="none" && !scounts[subFilter]){ subFilter=null; subFilterDim=null; }
+    if(subFilter==="none" && !noneCount){ subFilter=null; subFilterDim=null; }
+    if(!hasSub){
+      subFilter=null; subFilterDim=null;
+      wdist.innerHTML='<span class="wdist-label">'+dim.label+'</span><span class="wdist-none">该类型无'+dim.label+'数据</span>';
+    }else{
+      wdist.innerHTML='<span class="wdist-label">'+dim.label+'</span>'
+        +'<button class="chip'+(subFilter==null?" active":"")+'" onclick="setSub(null)">全部'+dim.label+'</button>'
+        +svals.map(function(v){
+            var arg=typeof v==="number"?v:"'"+v+"'";
+            return '<button class="chip'+(subFilter===v?" active":"")+'" onclick="setSub('+arg+')">'+esc(subValueText(dim.key,v))+'<i>'+scounts[v]+' 款</i></button>';
+          }).join("")
+        +(noneCount?'<button class="chip'+(subFilter==="none"?" active":"")+'" onclick="setSub(\'none\')">未标'+dim.label+'<i>'+noneCount+' 款</i></button>':"");
     }
+    wdist.setAttribute("aria-label","按"+dim.label+"筛选");
   }
-  /* 两个快捷按钮文字始终反映真实当前筛选；该类型无克重时克重弹层不打开 */
-  if(!hasWeights && openPanel==="weight") openPanel=null;
+  else if(wdist){
+    subFilter=null; subFilterDim=null;
+    wdist.innerHTML='<span class="wdist-none">'+esc(curT)+'无二级筛选</span>';
+    wdist.setAttribute("aria-label","无二级筛选");
+  }
+  /* 两个快捷按钮文字始终反映真实当前筛选；无二级/无数据时二级弹层不打开、按钮禁用 */
+  if(!hasSub && openPanel==="weight") openPanel=null;
   var ttgl=document.getElementById("typeToggle"), wtgl=document.getElementById("weightToggle");
   if(ttgl) ttgl.textContent="类型："+(curT?(curT+" "+(counts[curT]||0)+"款"):("全部 "+lures.length+"款"))+" "+(openPanel==="type"?"▴":"▾");
-  if(wtgl) wtgl.textContent=byLength?("长度："+(lengthFilter==null?"全部":(lengthFilter==="none"?"未标长度":lengthFilter+"cm"))+" "+(openPanel==="weight"?"▴":"▾")):("克重："+(!hasWeights?"无克重":(weightFilter!=null?(weightFilter+"克"):"全部"))+" "+(openPanel==="weight"?"▴":"▾"));
+  if(wtgl){
+    wtgl.disabled=!hasSub;
+    wtgl.textContent=!dim?"二级：无":(dim.label+"："+(!hasSub?"无":(subFilter==null?"全部":(subFilter==="none"?"未标"+dim.label:subValueText(dim.key,subFilter))))+" "+(openPanel==="weight"?"▴":"▾"));
+  }
   applyPanels();
 }
-function setType(t){ weightFilter=null; lengthFilter=null; document.getElementById("fType").value=t; openPanel=t?"weight":null; render(); }
-function clearFilters(){ weightFilter=null; lengthFilter=null; specialFilter=""; var tg=document.getElementById("fTarget"); if(tg) tg.value=""; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; var sb=document.getElementById("sortBy"); if(sb) sb.selectedIndex=0; var mf=document.getElementById("moreFilters"); if(mf) mf.classList.add("collapsed"); openPanel=null; render(); }
+function setType(t){ subFilter=null; subFilterDim=null; document.getElementById("fType").value=t; openPanel=(t&&subDimOf(t))?"weight":null; render(); }
+function clearFilters(){ subFilter=null; subFilterDim=null; specialFilter=""; var tg=document.getElementById("fTarget"); if(tg) tg.value=""; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; var sb=document.getElementById("sortBy"); if(sb) sb.selectedIndex=0; var mf=document.getElementById("moreFilters"); if(mf) mf.classList.add("collapsed"); openPanel=null; render(); }
 
 
 /* ===== 收藏 / 出钓包 / 待补货 / 待完善 / 目标鱼 ===== */
@@ -1479,8 +1547,7 @@ function getFiltered(){
   var sort=document.getElementById("sortBy").value; var ftg=(document.getElementById("fTarget")||{}).value||"";
   var arr=lures.filter(function(l){
     if(ft && l.type!==ft) return false;
-    if(weightFilter!=null){ var fwn=Number(l.weight); if(l.weight==null || l.weight==="" || isNaN(fwn) || fwn!==weightFilter) return false; }
-    if(lengthFilter!=null){ var lcm=lengthCmOf(l); if(lengthFilter==="none"){ if(lcm!=null) return false; } else if(lcm!==lengthFilter) return false; }
+    if(subFilter!=null && subFilterDim){ var sv=subValueOf(l,subFilterDim); if(subFilter==="none"){ if(sv!=null) return false; } else if(sv!==subFilter) return false; }
     if(fb && l.box!==fb) return false;
     if(ftg && String(l.target||"").indexOf(ftg)<0) return false;
     if(specialFilter==="fav" && !l.favorite) return false;
@@ -1551,7 +1618,7 @@ function render(){
   var sb=document.getElementById("sBreak"); if(sb) sb.textContent="按只/枚计 · 硬饵"+hard+" 软饵"+soft+" 配件"+acc;
 
   var arr=getFiltered(), list=document.getElementById("list");
-  var filterKey=[document.getElementById("q").value,document.getElementById("fType").value,document.getElementById("fStatus").value,document.getElementById("fBox").value,document.getElementById("sortBy").value,weightFilter,lengthFilter,specialFilter,activeTripBagId,(document.getElementById("fTarget")||{}).value||""].join("|");
+  var filterKey=[document.getElementById("q").value,document.getElementById("fType").value,document.getElementById("fStatus").value,document.getElementById("fBox").value,document.getElementById("sortBy").value,subFilterDim,subFilter,specialFilter,activeTripBagId,(document.getElementById("fTarget")||{}).value||""].join("|");
   if(filterKey!==lastFilterKey){ lastFilterKey=filterKey; displayLimit=initialDisplayLimit(); }
   var shown=arr.slice(0,displayLimit);
   var cb=document.getElementById("viewCompactBtn"), kb=document.getElementById("viewCardBtn");
