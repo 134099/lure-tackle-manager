@@ -480,6 +480,9 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
 .tp-step button{width:30px;height:38px;border:0;background:transparent;color:var(--ink);font-size:19px;font-weight:800;cursor:pointer}
 .tp-step button:disabled{opacity:.35}
 .tp-step b{min-width:36px;text-align:center;font-size:15px}
+.tp-step .tp-qty-input{width:46px;height:38px;border:0;background:transparent;color:var(--ink);text-align:center;font-size:16px;font-weight:800;padding:0;outline:none;-moz-appearance:textfield;appearance:textfield}
+.tp-step .tp-qty-input:focus{background:rgba(255,255,255,.08)}
+.tp-step>small{font-size:11px;color:var(--muted);font-weight:600;margin-left:-4px}
 .tp-step b small{font-size:11px;color:var(--muted);font-weight:600}
 .tp-act{flex:none;border:0;border-radius:999px;padding:0 10px;white-space:nowrap;height:38px;font-weight:800;cursor:pointer;background:#35c2a4;color:#06231c}
 .tp-act:disabled{opacity:.4}
@@ -747,7 +750,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
 <!-- TRIP BAG PICKER — 一款饵可进多个出钓包 -->
 <div class="modal" id="tripPickerModal" role="dialog" aria-modal="true">
   <div class="sheet" style="max-width:480px">
-    <h2 id="tripPickerTitle">加入出钓包</h2><p>每个包先选带几只，再点加入；一款可以同时进多个包，带的数量可以不一样。</p>
+    <h2 id="tripPickerTitle">加入出钓包</h2><p>每个包先选带几只（点中间数字可直接输入），再点加入；一款可以同时进多个包，带的数量可以不一样。</p>
     <div id="tripPickerList"></div>
     <div class="trip-picker-new">
       <input id="tripPickerNewName" type="text" placeholder="新包名字，如：夜钓包" autocomplete="off">
@@ -1442,7 +1445,21 @@ function pickerQtyFor(b,l){
 function stepTripPickerQty(bagId,d){
   var b=tripBagById(bagId), l=find(tripPickerItemId); if(!b||!l) return;
   var stock=qtyOf(l), q=pickerQtyFor(b,l)+d;
-  if(q<1) q=1; if(stock>0 && q>stock) q=stock;
+  if(q<0) q=0; if(stock>0 && q>stock) q=stock;
+  tripPickerQty[bagId]=q; renderTripPicker();
+}
+/* 携带数量可手动输入：点中间数字直接填，校验 0~库存，超限卡上限并提示，填错恢复原值 */
+function parseBagQtyInput(el,cur,stock,unit){
+  var raw=String(el.value||"").trim();
+  if(!/^\d+$/.test(raw)){ el.value=cur; toast("请输入 0 到 "+stock+" 的数字"); return null; }
+  var q=parseInt(raw,10);
+  if(q>stock){ q=stock; el.value=q; toast("库存共 "+stock+unit+"，最多带这么多，已按 "+stock+unit+" 算"); }
+  return q;
+}
+function setTripPickerQtyInput(bagId,el){
+  var b=tripBagById(bagId), l=find(tripPickerItemId); if(!b||!l) return;
+  var q=parseBagQtyInput(el,pickerQtyFor(b,l),qtyOf(l),tripUnitOf(l));
+  if(q==null) return;
   tripPickerQty[bagId]=q; renderTripPicker();
 }
 function renderTripPicker(){
@@ -1455,12 +1472,14 @@ function renderTripPicker(){
     var cur=bagQtyOf(b,l.id), inside=cur>0, q=Math.min(pickerQtyFor(b,l),Math.max(stock,1));
     var act;
     if(stock<=0 && !inside) act='<button type="button" class="tp-act" disabled>无库存</button>';
+    else if(q<=0 && inside) act='<button type="button" class="tp-act" onclick="leaveTripBag(\''+b.id+'\')">保存数量（移出）</button>';
+    else if(q<=0) act='<button type="button" class="tp-act" disabled>带 0'+unit+'</button>';
     else if(!inside) act='<button type="button" class="tp-act" onclick="joinTripBag(\''+b.id+'\')">加入</button>';
     else if(q!==cur) act='<button type="button" class="tp-act" onclick="joinTripBag(\''+b.id+'\')">保存数量</button><button type="button" class="tp-out" onclick="leaveTripBag(\''+b.id+'\')">移出</button>';
     else act='<button type="button" class="tp-act saved" disabled>✓ 带'+cur+unit+'</button><button type="button" class="tp-out" onclick="leaveTripBag(\''+b.id+'\')">移出</button>';
     return '<div class="trip-picker-row'+(inside?" in":"")+'">'
       +'<span class="tp-name">🎒 '+esc(b.name)+'<span class="tp-count">'+bagItems(b).length+' 款'+(inside?' · 已带 '+cur+unit:'')+'</span></span>'
-      +'<span class="tp-step"><button type="button" aria-label="少带" onclick="stepTripPickerQty(\''+b.id+'\',-1)"'+(q<=1?" disabled":"")+'>−</button><b>'+q+'<small>'+unit+'</small></b><button type="button" aria-label="多带" onclick="stepTripPickerQty(\''+b.id+'\',1)"'+(q>=stock?" disabled":"")+'>+</button></span>'
+      +'<span class="tp-step"><button type="button" aria-label="少带" onclick="stepTripPickerQty(\''+b.id+'\',-1)"'+(q<=0?" disabled":"")+'>−</button><input class="tp-qty-input" type="text" inputmode="numeric" pattern="[0-9]*" value="'+q+'" aria-label="带几'+unit+'（可直接输入）" onclick="this.select()" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="setTripPickerQtyInput(\''+b.id+'\',this)"><small>'+unit+'</small><button type="button" aria-label="多带" onclick="stepTripPickerQty(\''+b.id+'\',1)"'+(q>=stock?" disabled":"")+'>+</button></span>'
       +act+'</div>';
   }).join("");
 }
@@ -1469,7 +1488,8 @@ function joinTripBag(bagId){
   if(!b || !l) return;
   var stock=qtyOf(l);
   if(stock<=0){ toast("「"+l.name+"」没库存了，先补货再带"); return; }
-  var q=Math.max(1,Math.min(pickerQtyFor(b,l),stock));
+  var q=Math.max(0,Math.min(pickerQtyFor(b,l),stock));
+  if(q<=0){ leaveTripBag(bagId); return; }
   var was=bagQtyOf(b,l.id)>0;
   setBagItemQty(b,l.id,q); tripPickerQty[bagId]=q;
   saveTripBags(); render(); renderTripPicker();
@@ -1503,9 +1523,18 @@ function removeFromActiveTripBag(id){
 function stepBagQty(id,d){
   var b=activeTripBag(), l=find(id); if(!b||!l) return;
   var cur=bagQtyOf(b,id), stock=qtyOf(l), q=cur+d;
-  if(q<1) q=1; if(stock>0 && q>stock){ q=stock; if(cur>=stock) toast("库存共 "+stock+tripUnitOf(l)+"，最多带这么多"); }
+  if(q<0) q=0; if(stock>0 && q>stock){ q=stock; if(cur>=stock) toast("库存共 "+stock+tripUnitOf(l)+"，最多带这么多"); }
   if(q===cur) return;
   setBagItemQty(b,id,q); saveTripBags(); render();
+  if(q<=0) toast("带 0"+tripUnitOf(l)+"，已从「"+b.name+"」移出");
+}
+function setBagQtyInput(id,el){
+  var b=activeTripBag(), l=find(id); if(!b||!l) return;
+  var cur=bagQtyOf(b,id);
+  var q=parseBagQtyInput(el,cur,qtyOf(l),tripUnitOf(l));
+  if(q==null || q===cur){ if(q===cur) el.value=cur; return; }
+  setBagItemQty(b,id,q); saveTripBags(); render();
+  toast(q<=0?("带 0"+tripUnitOf(l)+"，已从「"+b.name+"」移出"):("「"+b.name+"」带 "+q+tripUnitOf(l)+" 已保存"));
 }
 function toggleFav(id){ var l=find(id); if(!l) return; if(l.favorite) delete l.favorite; else l.favorite=true; render(); toast(l.favorite?"已收藏「"+l.name+"」":"已取消收藏"); if(detailId===id && document.getElementById("detailModal").classList.contains("open")) openDetail(id); }
 function toggleTrip(id){ openTripPicker(id); }
@@ -1676,7 +1705,7 @@ function render(){
     if(specialFilter==="trip" && activeTripBag()){
       var ab2=activeTripBag(), bring=bagQtyOf(ab2,l.id), stock2=qtyOf(l), unit2=tripUnitOf(l);
       tripLine='<div class="trip-qty-line"><span class="tq-text">🎒 带 '+bring+unit2+'</span><span class="tq-stock">/ 库存共 '+stock2+unit2+'</span>'
-        +'<span class="tp-step"><button type="button" aria-label="少带" onclick="stepBagQty(\''+l.id+'\',-1)"'+(bring<=1?" disabled":"")+'>−</button><b>'+bring+'<small>'+unit2+'</small></b><button type="button" aria-label="多带" onclick="stepBagQty(\''+l.id+'\',1)"'+(bring>=stock2?" disabled":"")+'>+</button></span></div>';
+        +'<span class="tp-step"><button type="button" aria-label="少带" onclick="stepBagQty(\''+l.id+'\',-1)"'+(bring<=0?" disabled":"")+'>−</button><input class="tp-qty-input" type="text" inputmode="numeric" pattern="[0-9]*" value="'+bring+'" aria-label="带几'+unit2+'（可直接输入）" onclick="this.select()" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="setBagQtyInput(\''+l.id+'\',this)"><small>'+unit2+'</small><button type="button" aria-label="多带" onclick="stepBagQty(\''+l.id+'\',1)"'+(bring>=stock2?" disabled":"")+'>+</button></span></div>';
     }
     if(viewMode==="compact"){
       /* 紧凑卡：名称编号+状态 / 类型品牌参数 / 目标鱼小字一行 / 价格+数量加减 / 操作按钮。
