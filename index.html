@@ -410,6 +410,11 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 .record-row .r-type{font-weight:800}
 .record-row .r-delta{font-weight:900}
 .record-row .r-after,.record-row .r-note{color:var(--muted);font-size:12px}
+.record-main{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;flex:1 1 auto;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.record-del,.history-item .h-del{flex:0 0 auto;margin-left:auto;border:1px solid var(--line);background:transparent;color:#ff9d8f;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;min-height:32px;white-space:nowrap}
+#confirmText{white-space:pre-line}
+.toast{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
+.toast-undo{margin-left:12px;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:6px 16px;font-weight:900;font-size:14px;cursor:pointer;min-height:36px;flex:0 0 auto}
 .reason-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
 .reason-btn{min-height:52px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;min-width:0}
 .reason-btn.default{border-color:var(--teal);background:var(--teal);color:#fff}
@@ -852,16 +857,34 @@ function imgFallback(el){ if(el.dataset.fb){ el.style.display="none"; return; } 
       同时 opacity/visibility 一起关——以前只下滑 80px，提示条比 80px 高时大半截还留在屏幕里；
    3) iOS 上页面切到后台时 setTimeout 可能被挂起甚至丢弃，切回页面时按到期时间再检查一次，
       过期了立刻收起，不会一直挂着。 */
-var toastTimer=null, toastHideAt=0;
+var toastTimer=null, toastHideAt=0, toastUndoFn=null;
 function toast(msg){
   var t=document.getElementById("toast"); if(!t) return;
+  /* 撤销提示还挂着时，同步成功这类例行提示别把它顶掉，不然用户没机会点撤销 */
+  if(toastUndoFn && Date.now()<toastHideAt && (msg.indexOf("已同步到 GitHub")===0 || msg.indexOf("已加载最新库存")===0)) return;
+  toastUndoFn=null;
   t.textContent=msg;
   t.classList.add("show");
   if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
   toastHideAt=Date.now()+3000;
   toastTimer=setTimeout(hideToast,3000);
 }
+/* 带「撤销」按钮的提示：删记录/删整款后显示 6 秒，点撤销立刻恢复 */
+function toastUndo(msg,undoFn){
+  var t=document.getElementById("toast"); if(!t) return;
+  t.innerHTML="";
+  var span=document.createElement("span"); span.textContent=msg; t.appendChild(span);
+  var b=document.createElement("button"); b.type="button"; b.className="toast-undo"; b.textContent="撤销";
+  b.onclick=function(){ var f=toastUndoFn; toastUndoFn=null; hideToast(); if(f) f(); };
+  t.appendChild(b);
+  toastUndoFn=undoFn;
+  t.classList.add("show");
+  if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+  toastHideAt=Date.now()+6000;
+  toastTimer=setTimeout(hideToast,6000);
+}
 function hideToast(){
+  toastUndoFn=null;
   var t=document.getElementById("toast"); if(t) t.classList.remove("show");
   if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
   toastHideAt=0;
@@ -885,6 +908,27 @@ function statusClass(l){ if(qtyOf(l)<=0){ if(l.status==="已挂底"||l.status===
    详情里能看全部，状态筛选「挂底记录」按历史查（补齐了也查得到）。
    同步合并按条目 id 并集（见 mergeForSync），旧 snagDate/snagHistory 自动迁进来。 */
 var HISTORY_TYPES=["挂底","遗失","损坏","送人","其他","补货","新增","数量调整","编辑参数"];
+/* 删记录的墓碑：记录只是记录，删一条只删那条历史条目，绝不删款、不改数量。
+   历史合并是按条目 id 并集（mergeHistoryInto），不留墓碑的话远端/另一台设备的旧副本
+   一合并就把删掉的记录带回来。所以删除和撤销都记时间戳（syncState.deletedHistory /
+   restoredHistory，key=款id|记录id），随同步带到远端和其它设备，谁的时间新听谁的；
+   cleanHistory 统一过滤，显示、合并、同步看到的都是删完的样子。 */
+function histTombKey(itemId,histId){ return itemId+"|"+histId; }
+function isHistDeleted(itemId,histId){
+  if(typeof syncState==="undefined" || !syncState) return false;
+  var k=histTombKey(itemId,histId);
+  var d=(syncState.deletedHistory||{})[k]||0, r=(syncState.restoredHistory||{})[k]||0;
+  return d>r;
+}
+function mergeHistTombstones(remoteDeleted,remoteRestored){
+  if(typeof syncState==="undefined" || !syncState) return;
+  if(!syncState.deletedHistory) syncState.deletedHistory={};
+  if(!syncState.restoredHistory) syncState.restoredHistory={};
+  [[remoteDeleted,syncState.deletedHistory],[remoteRestored,syncState.restoredHistory]].forEach(function(pair){
+    var src=pair[0], dst=pair[1];
+    if(src && typeof src==="object") Object.keys(src).forEach(function(k){ var v=Number(src[k])||0; if(v>(dst[k]||0)) dst[k]=v; });
+  });
+}
 function todayStr(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function cleanHistoryEntry(e){
   if(!e || typeof e!=="object") return null;
@@ -904,6 +948,7 @@ function cleanHistory(l){
   if(!l) return l;
   var byId={}, list=[];
   (Array.isArray(l.history)?l.history:[]).forEach(function(e){ var c=cleanHistoryEntry(e); if(c && !byId[c.id]){ byId[c.id]=1; list.push(c); } });
+  if(l.id) list=list.filter(function(e){ return !isHistDeleted(l.id,e.id); }); /* 用户删掉的记录，合并/拉远端都不能带回来 */
   /* 旧版挂底日期迁移：snagHistory 每条、或只有 snagDate 一条，迁成挂底历史（id 固定，重复迁移不重复） */
   /* 已有真实历史条目（h- 开头）时，snag-* 迁移条目是重复派生的，清掉；
      只有完全没有历史时才从旧 snagDate/snagHistory 迁移，避免越滚越多 */
@@ -919,7 +964,7 @@ function cleanHistory(l){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(ds||""))) return;
     if(haveSnag[ds]>0){ haveSnag[ds]--; return; }
     var id="snag-"+ds+"-"+i;
-    if(!byId[id]){ byId[id]=1; list.push({id:id,date:String(ds),ts:0,type:"挂底",delta:-1}); }
+    if(!byId[id] && !(l.id && isHistDeleted(l.id,id))){ byId[id]=1; list.push({id:id,date:String(ds),ts:0,type:"挂底",delta:-1}); }
   });
   list.sort(function(a,b){ return (a.date<b.date?-1:a.date>b.date?1:0)||((a.ts||0)-(b.ts||0)); });
   if(list.length) l.history=list; else delete l.history;
@@ -1412,9 +1457,9 @@ function render(){
     var wantType=RECORD_VIEWS[fsNow], entries=[];
     arr.forEach(function(l){ historyOf(l).forEach(function(e){ if(!wantType || e.type===wantType) entries.push({l:l,e:e}); }); });
     entries.sort(function(a,b){ return (a.e.date<b.e.date?1:a.e.date>b.e.date?-1:0)||((b.e.ts||0)-(a.e.ts||0)); });
-    document.getElementById("listHint").textContent=fsNow+" · 共 "+entries.length+" 条（点一条看这款详情）";
+    document.getElementById("listHint").textContent=fsNow+" · 共 "+entries.length+" 条（点一条看详情；「删记录」只删那条，不删饵）";
     list.innerHTML=entries.length?'<div class="record-list">'+entries.map(function(x){ var l=x.l,e=x.e;
-      return '<button type="button" class="record-row" onclick="openDetail(\''+l.id+'\')"><span class="r-date">'+esc(histDate(e))+(e.time?" "+esc(e.time):"")+'</span><span class="r-name">'+(numOf(l)!=null?numOf(l)+"号 ":"")+esc(l.name)+'</span><span class="r-type">'+esc(e.type)+'</span>'+(histDeltaText(l,e)?'<span class="r-delta">'+esc(histDeltaText(l,e))+'</span>':"")+'<span class="r-after">'+esc(histAfterText(l,e))+'</span>'+(histSpec(l,e)?'<span class="r-after">'+esc(histSpec(l,e))+'</span>':"")+(e.note?'<span class="r-note">备注：'+esc(e.note)+'</span>':"")+'</button>';
+      return '<div class="record-row"><button type="button" class="record-main" onclick="openDetail(\''+l.id+'\')"><span class="r-date">'+esc(histDate(e))+(e.time?" "+esc(e.time):"")+'</span><span class="r-name">'+(numOf(l)!=null?numOf(l)+"号 ":"")+esc(l.name)+'</span><span class="r-type">'+esc(e.type)+'</span>'+(histDeltaText(l,e)?'<span class="r-delta">'+esc(histDeltaText(l,e))+'</span>':"")+'<span class="r-after">'+esc(histAfterText(l,e))+'</span>'+(histSpec(l,e)?'<span class="r-after">'+esc(histSpec(l,e))+'</span>':"") +(e.note?'<span class="r-note">备注：'+esc(e.note)+'</span>':"")+'</button><button type="button" class="record-del" data-item="'+esc(l.id)+'" data-hist="'+esc(e.id)+'" onclick="deleteHistoryEntry(this.dataset.item,this.dataset.hist)">删记录</button></div>';
     }).join("")+"</div>":'<div class="empty"><h3>还没有'+esc(fsNow)+'</h3><p>减数量时选原因、点加号补货，都会记在这里。</p><button class="btn btn-light" onclick="clearFilters()">看全部清单</button></div>';
     refreshSyncUI(); return;
   }
@@ -1452,7 +1497,7 @@ function render(){
       +'<div class="card-actions"><button class="icon-btn fav-btn'+(l.favorite?' on':'')+'" onclick="toggleFav(\''+l.id+'\')" aria-label="收藏">'+(l.favorite?'★':'☆')+'</button><button class="icon-btn trip-btn'+(inAnyTrip(l.id)?' on':'')+'" onclick="openTripPicker(\''+l.id+'\')" aria-label="出钓包">🎒'+(tripBagNamesFor(l.id).length>1?tripBagNamesFor(l.id).length:"")+'</button><button class="icon-btn" onclick="openDetail(\''+l.id+'\')">详情</button>'
       +(specialFilter==="trip"&&activeTripBag()?'<button class="icon-btn" onclick="removeFromActiveTripBag(\''+l.id+'\')">移出此包</button>':'')
       +(qtyOf(l)>0?'<button class="icon-btn" onclick="openReason(\''+l.id+'\',qtySource())">🎣 标记减少</button>':'<button class="icon-btn" onclick="restoreLure(\''+l.id+'\')">补货恢复</button>')
-      +'<button class="icon-btn" onclick="openEdit(\''+l.id+'\')">编辑</button><button class="icon-btn danger" onclick="removeLure(\''+l.id+'\')">删除</button></div>'
+      +'<button class="icon-btn" onclick="openEdit(\''+l.id+'\')">编辑</button><button class="icon-btn danger" onclick="removeLure(\''+l.id+'\')">删除这款饵</button></div>'
       +'</article>';
   }).join("")+'</div>'
   +(arr.length>shown.length ? '<div class="load-more"><p>已显示 '+shown.length+' 款，还有 '+(arr.length-shown.length)+' 款没展开</p><div class="load-more-btns"><button class="btn btn-teal" onclick="loadMore()">加载更多</button><button class="btn btn-light" onclick="showAll()">显示全部 '+arr.length+' 款</button></div></div>' : '');
@@ -1565,7 +1610,68 @@ function applyReason(reason){ var l=find(reasonItemId); if(!l){ closeModal("reas
   toast("「"+l.name+"」"+reason+" −1"+histUnit(l,{})+"，剩 "+qtyOf(l)+histUnit(l,{})+"，已记入历史"); }
 function markLost(id){ openReason(id,qtySource()); }
 function restoreLure(id){ var l=find(id); if(!l) return; var before=qtyOf(l); l.status="正常"; if(before<=0){ applyQtyDelta(l,1); addHistory(l,"补货",1,"",qtySource()); } render(); toast(before<=0?"已补货 +1，历史记录保留":"已恢复正常，历史记录保留"); }
-function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ if(syncState.explicitDeletedIds.indexOf(id)<0) syncState.explicitDeletedIds.push(id); saveSyncState(); lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
+/* 删整款饵（和删记录是两回事，命名和确认文案都分开写清，防误点）：
+   确认框带编号+名称+当前数量；删后 6 秒内可点 toast「撤销」恢复——
+   撤销会把 explicitDeletedIds 里的标记撤掉、款放回原位置再 render，
+   自动同步随之把恢复传上远端（删除已同步上去也能再同步回来）。 */
+function removeLure(id){ var l=find(id); if(!l) return;
+  var label=(numOf(l)!=null?numOf(l)+"号 ":"")+l.name;
+  var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="删除这款饵？";
+  var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着";
+  var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除这款饵";
+  document.getElementById("confirmText").textContent="这是删整款饵，不是删记录。\n"+label+"（现在 "+qtyOf(l)+(packCountOf(l)?packUnitOf(l):unitOf(l))+"）会整款从清单里消失，它的历史记录也一起没了。\n只想删某条挂底/补货记录，点「先留着」取消，再到记录行或详情历史里点「删记录」。删完几秒内可以点「撤销」恢复。";
+  yb.onclick=function(){
+    var idx=lures.indexOf(l);
+    if(syncState.explicitDeletedIds.indexOf(id)<0) syncState.explicitDeletedIds.push(id);
+    saveSyncState();
+    lures=lures.filter(function(x){return x.id!==id;});
+    closeModal("confirmModal"); closeModal("detailModal"); render();
+    toastUndo("已删除 "+label,function(){
+      syncState.explicitDeletedIds=syncState.explicitDeletedIds.filter(function(x){return x!==id;});
+      saveSyncState();
+      if(!find(id)) lures.splice(Math.max(0,Math.min(idx,lures.length)),0,l);
+      render(); toast("已恢复 "+label+"，数量 "+qtyOf(l)+(packCountOf(l)?packUnitOf(l):unitOf(l)));
+    });
+  };
+  document.getElementById("confirmModal").classList.add("open"); }
+/* 删一条历史记录：只删那条条目，绝不删清单款、不改数量。
+   墓碑（deletedHistory 时间戳）防远端/其它设备合并把记录带回来；撤销记 restoredHistory。 */
+function deleteHistoryEntry(itemId,histId){ var l=find(itemId); if(!l) return;
+  var entry=null;
+  historyOf(l).forEach(function(e){ if(e.id===histId) entry=e; });
+  if(!entry) return;
+  var label=(numOf(l)!=null?numOf(l)+"号 ":"")+l.name;
+  var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="删掉这条记录？";
+  var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着";
+  var yb=document.getElementById("confirmYesBtn"); yb.textContent="只删这条记录";
+  document.getElementById("confirmText").textContent=label+" 的这条记录："+histDate(entry)+(entry.time?" "+entry.time:"")+" "+entry.type+(histDeltaText(l,entry)?" "+histDeltaText(l,entry):"")+(entry.note?"，备注："+entry.note:"")+"。\n只删这条记录，不删饵——清单里这款还在，数量不变（现在 "+qtyOf(l)+(packCountOf(l)?packUnitOf(l):unitOf(l))+"）。";
+  yb.onclick=function(){
+    var key=histTombKey(itemId,histId);
+    if(!syncState.deletedHistory) syncState.deletedHistory={};
+    syncState.deletedHistory[key]=Date.now();
+    saveSyncState();
+    l.history=(Array.isArray(l.history)?l.history:[]).filter(function(e){ return e.id!==histId; });
+    var snags=l.history.filter(function(e){ return e.type==="挂底"; }).map(function(e){ return e.date; });
+    if(snags.length){ l.snagHistory=snags; l.snagDate=snags[snags.length-1]; }
+    else { delete l.snagHistory; delete l.snagDate; } /* 挂底记录删光时旧 snagDate 不能再把记录派生回来 */
+    cleanHistory(l);
+    closeModal("confirmModal"); render();
+    if(detailId===itemId && document.getElementById("detailModal").classList.contains("open")) openDetail(itemId);
+    toastUndo("已删这条记录，"+label+" 还在，数量不变",function(){
+      if(!syncState.restoredHistory) syncState.restoredHistory={};
+      syncState.restoredHistory[key]=Date.now();
+      saveSyncState();
+      var cur=find(itemId); if(!cur) return;
+      if(!historyOf(cur).some(function(e){ return e.id===histId; })){
+        if(!Array.isArray(cur.history)) cur.history=[];
+        cur.history.push(entry); cleanHistory(cur);
+      }
+      render();
+      if(detailId===itemId && document.getElementById("detailModal").classList.contains("open")) openDetail(itemId);
+      toast("已恢复这条记录");
+    });
+  };
+  document.getElementById("confirmModal").classList.add("open"); }
 function normLureName(n){ return String(n||"").replace(/\d+(\.\d+)?\s*(克|g|G)/g,"").replace(/\s+/g,"").trim(); }
 function weightOptions(l){
   if(!l || !Number(l.weight)) return [];
@@ -1626,8 +1732,8 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   var tp=document.getElementById("dTripBtn"); var tbn=tripBagNamesFor(id); tp.textContent=tbn.length?("🎒 "+tbn.join("、")):"🎒 出钓包"; tp.onclick=function(){ openTripPicker(id); };
   var hist=historyOf(l).slice().reverse();
   var dh=document.getElementById("dHistory");
-  if(dh) dh.innerHTML="<h3>历史记录"+(hist.length?"（"+hist.length+" 条，补齐数量也不消失）":"")+"</h3>"+(hist.length?'<div class="history-list">'+hist.map(function(e){
-    return '<div class="history-item"><span class="h-date">'+esc(histDate(e))+(e.time?" "+esc(e.time):"")+'</span><span class="h-type">'+esc(e.type)+'</span>'+(histDeltaText(l,e)?'<span class="h-delta">'+esc(histDeltaText(l,e))+'</span>':"")+'<span class="h-after">'+esc(histAfterText(l,e))+'</span>'+(histSpec(l,e)?'<span class="h-after">'+esc(histSpec(l,e))+'</span>':"")+(e.source?'<span class="h-after">· '+esc(histSource(e))+'</span>':"")+(e.note?'<span class="h-note">备注：'+esc(e.note)+'</span>':"")+'</div>';
+  if(dh) dh.innerHTML="<h3>历史记录"+(hist.length?"（"+hist.length+" 条，补齐数量也不消失）":"")+"</h3>"+(hist.length?'<p class="history-empty" style="margin:0 0 8px">记录只是记录：点「删记录」只删那一条，不删饵、数量不变。</p><div class="history-list">'+hist.map(function(e){
+    return '<div class="history-item"><span class="h-date">'+esc(histDate(e))+(e.time?" "+esc(e.time):"")+'</span><span class="h-type">'+esc(e.type)+'</span>'+(histDeltaText(l,e)?'<span class="h-delta">'+esc(histDeltaText(l,e))+'</span>':"")+'<span class="h-after">'+esc(histAfterText(l,e))+'</span>'+(histSpec(l,e)?'<span class="h-after">'+esc(histSpec(l,e))+'</span>':"")+(e.source?'<span class="h-after">· '+esc(histSource(e))+'</span>':"") +(e.note?'<span class="h-note">备注：'+esc(e.note)+'</span>':"")+'<button type="button" class="h-del" data-item="'+esc(l.id)+'" data-hist="'+esc(e.id)+'" onclick="deleteHistoryEntry(this.dataset.item,this.dataset.hist)">删记录</button></div>';
   }).join("")+"</div>":'<p class="history-empty">还没有记录。点减号选挂底/遗失等原因，或点加号补货，都会记在这里。</p>');
   document.getElementById("dLostBtn").onclick=function(){ openReason(id,"详情"); };
   document.getElementById("dEditBtn").onclick=function(){ openEdit(id); };
@@ -1822,7 +1928,7 @@ function exportCSV(){
   toast("表格已下载，可用 Excel / WPS 打开");
 }
 function exportJSON(){ markBackup();
-  var payload={ app:"路亚假饵渔具管理", exportedAt:new Date().toISOString(), lures:lures, tripBags:tripBags, deletedTripBagIds:deletedTripBagIds };
+  var payload={ app:"路亚假饵渔具管理", exportedAt:new Date().toISOString(), lures:lures, tripBags:tripBags, deletedTripBagIds:deletedTripBagIds, deletedHistory:syncState.deletedHistory||{}, restoredHistory:syncState.restoredHistory||{} };
   downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}), "路亚假饵备份-"+dateStamp()+".json");
   closeExport();
   toast(lures.length? "备份已下载，换设备时导入这个文件即可恢复" : "已下载空备份 — 先添加假饵再备份更有用哦");
@@ -1936,6 +2042,7 @@ function importFile(ev){
         rows.slice(1).forEach(function(r){ if(!r[nb]) return; imported.push({ name:r[nb], brand:r[nb+1]||"", type:r[nb+2]||"其他", color:r[nb+3]||"", weight:r[nb+4]||"", length:r[nb+5]||"", depth:r[nb+6]||"中层", qty:Number(r[nb+7])||0, unit:(iUnit>=0&&r[iUnit])?r[iUnit]:"", packCount:(iPack>=0?Number(r[iPack])||0:0), packUnit:(iPackU>=0&&r[iPackU])?r[iPackU]:"只", totalPieces:(iTotal>=0&&r[iTotal]!==""?Number(r[iTotal]):undefined), price:Number(r[iPrice])||0, box:r[iBox]||"", target:r[iTarget]||"", status:(r[iStatus]==="已挂底"||r[iStatus]==="已损坏"||r[iStatus]==="已遗失")?r[iStatus]:"正常", date:r[iDate]||"", notes:r[iNotes]||"", snagDate:(iSnag>=0?r[iSnag]||"":""), history:(function(){ if(iHist<0||!r[iHist]) return undefined; try{ var h=JSON.parse(r[iHist]); return Array.isArray(h)?h:undefined; }catch(e){ return undefined; } })() }); });
       }
       if(!Array.isArray(imported)) throw new Error("bad");
+      if(typeof obj!=="undefined" && obj) mergeHistTombstones(obj.deletedHistory,obj.restoredHistory);
       imported.forEach(function(l){ if(!l.id) l.id=uid(); if(!l.createdAt) l.createdAt=Date.now(); if(TYPES.indexOf(l.type)<0) l.type="其他"; if(!l.status) l.status="正常"; if(!l.unit) l.unit=defaultUnit(l.type); cleanPack(l); cleanHistory(l); });
       if(imported.length===0){ toast("这个文件里没有读到假饵记录"); return; }
       /* 按编号去重：备份里已经在本机清单里的款跳过，不重复导入。
@@ -1971,7 +2078,7 @@ var GH_REPO_API = "https://api.github.com/repos/134099/lure-tackle-manager";
 var GH_CONTENTS_API = "https://api.github.com/repos/134099/lure-tackle-manager/contents/data.json";
 var TOKEN_KEY = "lureTackleBox.ghToken.v1";
 var SYNC_KEY = "lureTackleBox.sync.v1";
-var syncState = { baseHashes:{}, deletedIds:[], explicitDeletedIds:[], lastSyncAt:0, user:"", hasBase:false, tripBagBaseHashes:{}, baseDeletedTripBagIds:[], remoteUpdatedAt:0 };
+var syncState = { baseHashes:{}, deletedIds:[], explicitDeletedIds:[], deletedHistory:{}, restoredHistory:{}, lastSyncAt:0, user:"", hasBase:false, tripBagBaseHashes:{}, baseDeletedTripBagIds:[], remoteUpdatedAt:0 };
 /* 远端 data.json 里写着的 updatedAt（毫秒时间戳）：GitHub 上这份库存最后一次被改动的时间。
    状态行显示的是它、不是本机自己的 lastSyncAt——这样手机和 iPad 拉到同一份远端数据时，
    显示的时间一模一样；本机 lastSyncAt 只留在内部做拉取期间的同步检测，不再拿来显示。 */
@@ -1983,7 +2090,9 @@ var remoteUpdatedAt = 0;
     var o=JSON.parse(raw);
     if(!o) return;
     if(o.baseHashes) syncState.baseHashes=o.baseHashes;
-    if(Array.isArray(o.explicitDeletedIds)) syncState.explicitDeletedIds=o.explicitDeletedIds; /* 旧版 deletedIds 是「本机没有就推断删除」的产物，会误删远端新款，一律丢弃不用 */
+    if(Array.isArray(o.explicitDeletedIds)) syncState.explicitDeletedIds=o.explicitDeletedIds;
+    if(o.deletedHistory && typeof o.deletedHistory==="object") syncState.deletedHistory=o.deletedHistory;
+    if(o.restoredHistory && typeof o.restoredHistory==="object") syncState.restoredHistory=o.restoredHistory; /* 旧版 deletedIds 是「本机没有就推断删除」的产物，会误删远端新款，一律丢弃不用 */
     if(o.lastSyncAt) syncState.lastSyncAt=o.lastSyncAt;
     if(o.user) syncState.user=o.user;
     if(o.hasBase) syncState.hasBase=true;
@@ -1992,6 +2101,7 @@ var remoteUpdatedAt = 0;
     if(o.remoteUpdatedAt){ syncState.remoteUpdatedAt=o.remoteUpdatedAt; remoteUpdatedAt=o.remoteUpdatedAt; }
   }catch(e){}
 })();
+lures.forEach(function(l){ cleanHistory(l); }); /* 墓碑读进来后，本机清单里已删的记录先清掉再显示/同步 */
 function saveSyncState(){
   if(remoteUpdatedAt) syncState.remoteUpdatedAt=remoteUpdatedAt;
   /* 预置的微物包/远投包空包先记为基准：不因为多了两个空包就立刻触发一次同步写远端，
@@ -2325,13 +2435,15 @@ function parseRemoteData(text){
   return {
     items:parsed.items.map(normalizeRemoteItem),
     tripBags:Array.isArray(parsed.tripBags)?cleanTripBags(parsed.tripBags):null, /* null=远端还是旧版没这个字段 */
-    deletedTripBagIds:Array.isArray(parsed.deletedTripBagIds)?parsed.deletedTripBagIds.slice():[]
+    deletedTripBagIds:Array.isArray(parsed.deletedTripBagIds)?parsed.deletedTripBagIds.slice():[],
+    deletedHistory:(parsed.deletedHistory && typeof parsed.deletedHistory==="object")?parsed.deletedHistory:{},
+    restoredHistory:(parsed.restoredHistory && typeof parsed.restoredHistory==="object")?parsed.restoredHistory:{}
   };
 }
 function parseRemoteItems(text){ return parseRemoteData(text).items; }
 function ghGetRemoteData(){
   return fetch(GH_CONTENTS_API+"?ref=main", { headers:ghHeaders() }).then(function(r){
-    if(r.status===404) return { items:[], tripBags:null, deletedTripBagIds:[], sha:null };
+    if(r.status===404) return { items:[], tripBags:null, deletedTripBagIds:[], deletedHistory:{}, restoredHistory:{}, sha:null };
     if(r.status===401) throw syncErr("unauthorized");
     if(!r.ok) throw syncErr("读取远端 data.json 失败（HTTP "+r.status+"）");
     return r.json().then(function(j){
@@ -2369,6 +2481,9 @@ function syncAttempt(retry, allowEmpty){
   lures.forEach(function(l){ if(l && l.id) flightBase[l.id]=fingerprint(l); });
   var flightBagsJson=JSON.stringify(tripBags);
   return ghGetRemoteData().then(function(remote){
+    mergeHistTombstones(remote.deletedHistory,remote.restoredHistory); /* 先并墓碑再合并历史，删掉的记录不能被并集带回来 */
+    remote.items.forEach(function(l){ cleanHistory(l); });
+    lures.forEach(function(l){ cleanHistory(l); });
     var diff=computeSyncDiff();
     var changedSet={}, deletedSet={};
     diff.changed.forEach(function(id){ changedSet[id]=true; });
@@ -2414,7 +2529,7 @@ function syncAttempt(retry, allowEmpty){
     deletedTripBagIds.concat(remote.deletedTripBagIds||[]).forEach(function(id){ bagDeletedSet[id]=true; });
     var mergedBags=mergeTripBags(remote.tripBags||[], tripBags, bagChangedSet, bagDeletedSet);
     var mergedDeletedBagIds=Object.keys(bagDeletedSet);
-    var payload={ version:1, updatedAt:new Date().toISOString(), items:packItemsShared(merged), tripBags:mergedBags, deletedTripBagIds:mergedDeletedBagIds };
+    var payload={ version:1, updatedAt:new Date().toISOString(), items:packItemsShared(merged), tripBags:mergedBags, deletedTripBagIds:mergedDeletedBagIds, deletedHistory:syncState.deletedHistory||{}, restoredHistory:syncState.restoredHistory||{} };
     var body={ message:"同步渔具清单", content:b64encode(JSON.stringify(payload)), branch:"main" };
     if(remote.sha) body.sha=remote.sha;
     return fetch(GH_CONTENTS_API, { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body) }).then(function(r){
@@ -2539,7 +2654,9 @@ function fetchLatestViaPages(){
     if(data.updatedAt){ var t=Date.parse(data.updatedAt); if(!isNaN(t) && t>0) remoteUpdatedAt=t; } /* 未登录走 Pages 拉取时同样记下远端库存的最后改动时间 */
     return { items:data.items.map(normalizeRemoteItem),
              tripBags:Array.isArray(data.tripBags)?cleanTripBags(data.tripBags):null,
-             deletedTripBagIds:Array.isArray(data.deletedTripBagIds)?data.deletedTripBagIds.slice():[] };
+             deletedTripBagIds:Array.isArray(data.deletedTripBagIds)?data.deletedTripBagIds.slice():[],
+             deletedHistory:(data.deletedHistory && typeof data.deletedHistory==="object")?data.deletedHistory:{},
+             restoredHistory:(data.restoredHistory && typeof data.restoredHistory==="object")?data.restoredHistory:{} };
   });
 }
 function fetchLatestRemote(){
@@ -2580,6 +2697,9 @@ function applyRemoteLatest(remoteData){
   /* 合并而不是二选一：远端为底，本机改过的款（含新增）以本机为准、本机删掉的去掉，
      本机没动过的款一律用远端最新值——本机有未同步改动时远端的新数据照样进来，不再被整份丢掉 */
   var beforeCount=lures.length;
+  mergeHistTombstones(remoteData.deletedHistory,remoteData.restoredHistory); /* 其它设备删的记录在这台也生效 */
+  remote.forEach(function(l){ cleanHistory(l); });
+  lures.forEach(function(l){ cleanHistory(l); });
   var diff=computeSyncDiff();
   var changedSet={}, deletedSet={};
   diff.changed.forEach(function(id){ changedSet[id]=true; });
