@@ -100,7 +100,7 @@ body.cover-lock{overflow:hidden}
 .hero-actions .export-btn{background:rgba(255,255,255,.10);color:#fff;border-color:rgba(255,255,255,.28);padding:10px 16px;min-height:44px;font-size:15px}
 .hero-actions .export-btn:hover{border-color:#fff;color:#fff}
 .hero-actions .export-btn[aria-expanded="true"]{background:#fff;color:var(--deep);border-color:#fff}
-.export-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
+.export-panel{position:absolute;top:calc(100% + 8px);left:auto;right:0;max-width:calc(100vw - 24px);z-index:70;width:min(292px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(7,46,41,.22);padding:8px;overflow:hidden;text-align:left}
 /* BACK TO TOP — 滑到页面下方才出现 */
 .back-top{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;min-height:48px;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(10,36,32,.88);color:#5fd3b3;font-size:22px;font-weight:900;line-height:1;display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s ease,transform .2s ease,background .2s ease,border-color .2s ease;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .back-top:hover{background:rgba(22,52,45,.95);border-color:rgba(255,255,255,.55);color:#8fe6cd}
@@ -576,7 +576,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
       <label class="field">名称 <span class="req">*</span><input required id="inName" type="text" placeholder="如：小胖子 70F"></label>
       <label class="field">品牌<input id="inBrand" type="text" placeholder="如：蓝旗鱼 / 自制"></label>
       <label class="field">类型 <span class="req">*</span>
-        <select id="inType" required onchange="syncDepthOptions()">
+        <select id="inType" required onchange="syncDepthOptions();syncTypeUnit()">
           <option>米诺</option><option>铅笔</option><option>之字狗</option><option>波爬</option><option>VIB</option><option>亮片</option><option>铁板</option><option>软饵</option><option>卷尾</option><option>T尾</option><option>面条虫</option><option>复合亮片</option><option>铅头钩</option><option>曲柄钩</option><option>飞蝇钩</option><option>饵盒</option><option>配件工具</option><option>鱼竿</option><option>渔轮</option><option>背包</option><option>鱼线</option><option>防晒服</option><option>其他</option>
         </select></label>
       <label class="field">颜色<input id="inColor" type="text" placeholder="如：银蓝背 / 夜光绿"></label>
@@ -890,6 +890,7 @@ function cleanHistoryEntry(e){
   if(e.packText) out.packText=String(e.packText);
   if(e.source) out.source=String(e.source);
   if(e.note) out.note=String(e.note);
+  if(e.spec) out.spec=String(e.spec);
   return out;
 }
 function cleanHistory(l){
@@ -897,7 +898,13 @@ function cleanHistory(l){
   var byId={}, list=[];
   (Array.isArray(l.history)?l.history:[]).forEach(function(e){ var c=cleanHistoryEntry(e); if(c && !byId[c.id]){ byId[c.id]=1; list.push(c); } });
   /* 旧版挂底日期迁移：snagHistory 每条、或只有 snagDate 一条，迁成挂底历史（id 固定，重复迁移不重复） */
-  var oldDates=Array.isArray(l.snagHistory)&&l.snagHistory.length?l.snagHistory:(l.snagDate?[l.snagDate]:[]);
+  /* 已有真实历史条目（h- 开头）时，snag-* 迁移条目是重复派生的，清掉；
+     只有完全没有历史时才从旧 snagDate/snagHistory 迁移，避免越滚越多 */
+  if(list.some(function(e){ return String(e.id).indexOf("h-")===0; })){
+    list=list.filter(function(e){ return String(e.id).indexOf("snag-")!==0; });
+    byId={}; list.forEach(function(e){ byId[e.id]=1; });
+  }
+  var oldDates=list.length?[]:(Array.isArray(l.snagHistory)&&l.snagHistory.length?l.snagHistory:(l.snagDate?[l.snagDate]:[]));
   /* 已有挂底历史的日期先抵扣：cleanHistory 会被反复调用（每次显示/合并），
      若无条件迁移，派生出的 snagHistory 又会被迁一遍，条目越滚越多 */
   var haveSnag={}; list.forEach(function(e){ if(e.type==="挂底") haveSnag[e.date]=(haveSnag[e.date]||0)+1; });
@@ -915,6 +922,13 @@ function cleanHistory(l){
 }
 function historyOf(l){ cleanHistory(l); return Array.isArray(l.history)?l.history:[]; }
 function hasHistoryType(l,type){ return historyOf(l).some(function(e){ return e.type===type; }); }
+function histUnit(l,e){ return e.unit||(packCountOf(l)?packUnitOf(l):unitOf(l)); }
+function histDate(e){ var p=String(e.date||"").split("-"); if(p.length!==3) return e.date||""; var y=Number(p[0])!==new Date().getFullYear()?p[0]+"年":""; return y+Number(p[1])+"月"+Number(p[2])+"日"; }
+function histSource(e){ return {"清单":"在清单标记","详情":"在详情标记","出钓包":"在出钓包标记","编辑表单":"编辑保存"}[e.source]||e.source||""; }
+function histSpec(l,e){ return e.spec||[l.color||"",l.weight?(l.weight+"g"):"",lengthText(l)||"",l.depth||""].filter(Boolean).join(" · "); }
+function histDeltaText(l,e){ if(!e.delta) return ""; return (e.delta>0?"＋":"−")+Math.abs(e.delta)+histUnit(l,e); }
+function histAfterText(l,e){ if(e.qtyAfter!=null) return "剩 "+e.qtyAfter+histUnit(l,e)+(e.packText?"（"+e.packText+"）":""); return "现在剩 "+qtyOf(l)+histUnit(l,e); }
+function snagSummary(l){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); if(!hs.length) return ""; var last=hs[hs.length-1]; var lost=hs.reduce(function(a,e){return a+Math.abs(e.delta||1);},0); return "🎣 挂底 "+hs.length+" 次 · 共 −"+lost+histUnit(l,last)+" · 最近 "+histDate(last)+(last.time?" "+last.time:"")+" "+histDeltaText(l,last)+"，"+histAfterText(l,last); }
 /* 每条历史记清楚：日期+时分、动作/原因、数量变化（带单位）、变化后剩余（软饵带折合盒数）、
    来源场景（清单/详情/出钓包/编辑表单）、备注。详情倒序逐条显示，一眼看清。 */
 function addHistory(l,type,delta,note,source){
@@ -927,6 +941,7 @@ function addHistory(l,type,delta,note,source){
   if(packCountOf(l)) e.packText=packBreakText(l);
   if(source) e.source=String(source);
   if(note) e.note=String(note);
+  e.spec=[l.color||"",l.weight?(l.weight+"g"):"",lengthText(l)||"",l.depth||""].filter(Boolean).join(" · ");
   l.history.push(e);
   cleanHistory(l);
   return e;
@@ -954,6 +969,7 @@ function isSoftType(t){ return SOFT_TYPES.indexOf(t)>-1; }
 /* 软饵只有沉水和浮水：类型选软饵类时泳层下拉只给沉水/浮水，其他假饵保持表层/浅层/中层/深层/全泳层 */
 var DEPTH_OPTS=["表层","浅层","中层","深层","全泳层"];
 var SOFT_DEPTH_OPTS=["沉水","浮水"];
+function syncTypeUnit(){ var t=document.getElementById("inType"),u=document.getElementById("inUnit"); if(!t||!u) return; u.value=defaultUnit(t.value); if(u.value==="只"){ var pc=document.getElementById("inPackCount"); if(pc) pc.value=""; } syncPackField(); }
 function syncDepthOptions(){ var t=document.getElementById("inType"), d=document.getElementById("inDepth"); if(!t||!d) return;
   var soft=isSoftType(t.value), opts=soft?SOFT_DEPTH_OPTS:DEPTH_OPTS, cur=d.value;
   d.innerHTML=opts.map(function(o){ return "<option>"+o+"</option>"; }).join("");
@@ -1063,7 +1079,7 @@ function refreshFilters(){
   applyPanels();
 }
 function setType(t){ weightFilter=null; lengthFilter=null; document.getElementById("fType").value=t; openPanel=t?"weight":null; render(); }
-function clearFilters(){ weightFilter=null; lengthFilter=null; specialFilter=""; var tg=document.getElementById("fTarget"); if(tg) tg.value=""; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; openPanel=null; render(); }
+function clearFilters(){ weightFilter=null; lengthFilter=null; specialFilter=""; var tg=document.getElementById("fTarget"); if(tg) tg.value=""; document.getElementById("q").value=""; document.getElementById("fType").value=""; document.getElementById("fStatus").value=""; document.getElementById("fBox").value=""; var sb=document.getElementById("sortBy"); if(sb) sb.selectedIndex=0; var mf=document.getElementById("moreFilters"); if(mf) mf.classList.add("collapsed"); openPanel=null; render(); }
 
 
 /* ===== 收藏 / 出钓包 / 待补货 / 待完善 / 目标鱼 ===== */
@@ -1298,7 +1314,7 @@ function refreshBackupLine(){
   el.className="backup-line"+(days>30?" warn":"");
 }
 function getFiltered(){
-  var q=document.getElementById("q").value.trim().toLowerCase();
+  var q=document.getElementById("q").value.replace(/[０-９．]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248);}).trim().toLowerCase();
   var ft=document.getElementById("fType").value, fs=document.getElementById("fStatus").value, fb=document.getElementById("fBox").value;
   var sort=document.getElementById("sortBy").value; var ftg=(document.getElementById("fTarget")||{}).value||"";
   var arr=lures.filter(function(l){
@@ -1379,7 +1395,7 @@ function render(){
   var cb=document.getElementById("viewCompactBtn"), kb=document.getElementById("viewCardBtn");
   if(cb) cb.classList.toggle("active",viewMode==="compact");
   if(kb) kb.classList.toggle("active",viewMode==="cards");
-  document.getElementById("listHint").textContent = lures.length===0 ? "还没有记录 — 添加第一款饵开始盘你的饵盒" : ("共 "+lures.length+" 款，当前显示 "+shown.length+" / "+arr.length+" 款");
+  document.getElementById("listHint").textContent = lures.length===0 ? "还没有记录 — 添加第一款饵开始盘你的饵盒" : ("找到 "+arr.length+" 款，显示 "+shown.length+" 款");
 
   if(lures.length===0){
     list.innerHTML='<div class="empty"><img src="'+esc((document.getElementById("heroImg")||{}).src||"")+'" alt="饵盒里整齐摆放的各色假饵插图" loading="lazy" decoding="async"><h3>饵盒还是空的</h3><p>把你手边的假饵一款款录进来：米诺多重、VIB放在哪个盒、哪款已经挂底了 — 以后出钓前盘一遍，清清楚楚。</p><div style="display:flex;gap:9px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" onclick="openAdd()">＋ 添加第一款假饵</button><button class="btn btn-light" onclick="document.getElementById(\'importFile\').click()">📥 导入已有备份</button></div></div>';
@@ -1410,7 +1426,7 @@ function render(){
       +'<div class="card-foot"><div class="price">'+money(Number(l.price)||0)+' <small>/ '+esc(unitOf(l))+(packCountOf(l)&&Number(l.price)?' · 约'+money((Number(l.price)||0)/packCountOf(l))+'/'+esc(packUnitOf(l)):'')+'</small></div>'
       +'<div class="qty"><button onclick="changeQty(\''+l.id+'\',-1)" aria-label="减少数量">−</button><b>'+qtyOf(l)+'<small class="qty-unit">'+esc(packCountOf(l)?packUnitOf(l):unitOf(l))+'</small></b><button onclick="changeQty(\''+l.id+'\',1)" aria-label="增加数量">+</button></div></div>'
       +(packCountOf(l)?'<div class="pack-line">每'+esc(unitOf(l))+packCountOf(l)+esc(packUnitOf(l))+' · <b>'+esc(packBreakText(l))+'</b></div>':'')
-      +(function(){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); return hs.length?'<div class="pack-line">🎣 挂底 '+hs.length+' 次 · 最近 '+esc(hs[hs.length-1].date)+'</div>':''; })()
+      +(snagSummary(l)?'<div class="pack-line">'+esc(snagSummary(l))+'</div>':'')
       +'<div class="card-actions"><button class="icon-btn fav-btn'+(l.favorite?' on':'')+'" onclick="toggleFav(\''+l.id+'\')" aria-label="收藏">'+(l.favorite?'★':'☆')+'</button><button class="icon-btn trip-btn'+(inAnyTrip(l.id)?' on':'')+'" onclick="openTripPicker(\''+l.id+'\')" aria-label="出钓包">🎒'+(tripBagNamesFor(l.id).length>1?tripBagNamesFor(l.id).length:"")+'</button><button class="icon-btn" onclick="openDetail(\''+l.id+'\')">详情</button>'
       +(specialFilter==="trip"&&activeTripBag()?'<button class="icon-btn" onclick="removeFromActiveTripBag(\''+l.id+'\')">移出此包</button>':'')
       +(qtyOf(l)>0?'<button class="icon-btn" onclick="openReason(\''+l.id+'\',qtySource())">🎣 标记减少</button>':'<button class="icon-btn" onclick="restoreLure(\''+l.id+'\')">补货恢复</button>')
@@ -1475,7 +1491,10 @@ function saveLure(e){ e.preventDefault();
     depth:document.getElementById("inDepth").value, status:document.getElementById("inStatus").value, qty:Number(document.getElementById("inQty").value)||0, unit:document.getElementById("inUnit").value||"只", packCount:Number(document.getElementById("inPackCount").value)||0, packUnit:document.getElementById("inPackUnit").value||"只",
     price:Number(document.getElementById("inPrice").value)||0, box:document.getElementById("inBox").value.trim(), target:document.getElementById("inTarget").value.trim(),
     date:document.getElementById("inDate").value, notes:document.getElementById("inNotes").value.trim() };
-  if(!data.name){ toast("先填一下名称"); return; }
+  if(!data.name){ toast("名称必填，先填一下名称"); document.getElementById("inName").focus(); return; }
+  if(data.qty<0){ toast("数量不能为负"); document.getElementById("inQty").focus(); return; }
+  if(data.price<0){ toast("单价不能为负"); document.getElementById("inPrice").focus(); return; }
+  if(data.weight!=="" && isNaN(Number(data.weight))){ toast("克重填数字，如 3.5"); document.getElementById("inWeight").focus(); return; }
   /* 填了每盒只数的款，数量框填的是总只数；盒数 qty 由总只数向上取整算出兼容旧版 */
   if(data.unit!=="只" && data.packCount>0){ data.totalPieces=data.qty; data.qty=data.totalPieces>0?Math.ceil(data.totalPieces/data.packCount):0; }
   cleanPack(data);
@@ -1521,7 +1540,7 @@ function applyReason(reason){ var l=find(reasonItemId); if(!l){ closeModal("reas
   else l.status="正常";
   addHistory(l,reason,-1,note,reasonSource);
   closeModal("reasonModal"); closeModal("detailModal"); render();
-  toast("「"+l.name+"」"+reason+"，数量 −1"+(packCountOf(l)?packUnitOf(l):"")+"，已记入历史"); }
+  toast("「"+l.name+"」"+reason+" −1"+histUnit(l,{})+"，剩 "+qtyOf(l)+histUnit(l,{})+"，已记入历史"); }
 function markLost(id){ openReason(id,qtySource()); }
 function restoreLure(id){ var l=find(id); if(!l) return; var before=qtyOf(l); l.status="正常"; if(before<=0){ applyQtyDelta(l,1); addHistory(l,"补货",1,"",qtySource()); } render(); toast(before<=0?"已补货 +1，历史记录保留":"已恢复正常，历史记录保留"); }
 function removeLure(id){ var l=find(id); if(!l) return; var ct=document.getElementById("confirmTitle"); if(ct) ct.textContent="确定删除？"; var cb=document.getElementById("confirmCancelBtn"); if(cb) cb.textContent="先留着"; var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除"; document.getElementById("confirmText").textContent="「"+l.name+"」删掉后就没了，删除会立即保存。"; yb.onclick=function(){ if(syncState.explicitDeletedIds.indexOf(id)<0) syncState.explicitDeletedIds.push(id); saveSyncState(); lures=lures.filter(function(x){return x.id!==id;}); closeModal("confirmModal"); render(); toast("已删除「"+l.name+"」"); }; document.getElementById("confirmModal").classList.add("open"); }
@@ -1571,13 +1590,13 @@ function renderWeightOpts(l){
   opts.forEach(function(o){
     html+='<button type="button" class="wo-chip'+(o.current?' active':'')+'" onclick="openDetail(\''+o.id+'\')">'+o.weight+(soft?"cm":"克")+'</button>';
   });
-  if(opts.length===1) html+='<span class="wo-only">这款只有这一个'+(soft?"长度":"克重")+'</span>';
+  if(opts.length===1){ box.innerHTML=""; return; }
   box.innerHTML=html;
 }
 function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   document.getElementById("dTitle").textContent=l.name; document.getElementById("dSub").textContent=(numOf(l)!=null?"编号 "+numOf(l)+" · ":"")+(l.brand?l.brand+" · ":"")+l.type+" · "+statusLabel(l); renderWeightOpts(l);
   var dImg=document.getElementById("dImg"), dImgNone=document.getElementById("dImgNone"); if(l.img){ delete dImg.dataset.fb; dImg.setAttribute("data-full",fullUrl(l.img)); dImg.src=fullUrl(l.img); dImg.alt=l.name+" "+(l.color||""); dImg.style.display="block"; if(dImgNone) dImgNone.style.display="none"; } else { dImg.removeAttribute("src"); dImg.style.display="none"; if(dImgNone) dImgNone.style.display="flex"; }
-  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],[packCountOf(l)?("每"+unitOf(l)+"单价"):"单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"],["收藏",l.favorite?"★ 常用":"—"],["出钓包",tripBagNamesFor(l.id).length?tripBagNamesFor(l.id).join("、"):"—"],["挂底记录",(function(){ var hs=historyOf(l).filter(function(e){return e.type==="挂底";}); return hs.length?(hs.length+" 次 · 最近 "+hs[hs.length-1].date):"—"; })()]];
+  var rows=[["编号",numOf(l)!=null?String(numOf(l)):"—"],["类型",l.type],["品牌",l.brand||"—"],["颜色",l.color||"—"],["克重",l.weight?l.weight+" g":"—"],["长度",lengthText(l)||"—"],["泳层",l.depth||"—"],["数量",packQtyText(l)],[packCountOf(l)?("每"+unitOf(l)+"单价"):"单价",money(Number(l.price)||0)+" / "+unitOf(l)+(packCountOf(l)&&Number(l.price)?"（约 "+money((Number(l.price)||0)/packCountOf(l))+" / "+packUnitOf(l)+"）":"")],["小计",money(valueOf(l))],["饵盒位置",l.box||"—"],["目标鱼",l.target||"—"],["购入日期",l.date||"—"],["收藏",l.favorite?"★ 常用":"—"],["出钓包",tripBagNamesFor(l.id).length?tripBagNamesFor(l.id).join("、"):"—"],["挂底记录",snagSummary(l)?snagSummary(l).replace(/^🎣 /,""):"—"]];
   document.getElementById("dList").innerHTML=rows.filter(function(r){return r[1]!=="—"&&r[1]!=null&&r[1]!=="";}).map(function(r){return "<div><span>"+r[0]+"</span>"+esc(r[1])+"</div>";}).join("");
   document.getElementById("dNotes").textContent=l.notes?("备注："+l.notes):"";
   var db=document.getElementById("dDoubt"); if(db) db.style.display=DOUBT_IDS[l.id]?"block":"none";
@@ -1586,7 +1605,7 @@ function openDetail(id){ var l=find(id); if(!l) return; detailId=id;
   var hist=historyOf(l).slice().reverse();
   var dh=document.getElementById("dHistory");
   if(dh) dh.innerHTML="<h3>历史记录"+(hist.length?"（"+hist.length+" 条，补齐数量也不消失）":"")+"</h3>"+(hist.length?'<div class="history-list">'+hist.map(function(e){
-    return '<div class="history-item"><span class="h-date">'+esc(e.date)+(e.time?" "+esc(e.time):"")+'</span><span class="h-type">'+esc(e.type)+'</span>'+(e.delta?'<span class="h-delta">'+(e.delta>0?"＋"+e.delta:"−"+Math.abs(e.delta))+esc(e.unit||"")+'</span>':"")+(e.qtyAfter!=null?'<span class="h-after">剩 '+e.qtyAfter+esc(e.unit||"")+(e.packText?"（"+esc(e.packText)+"）":"")+'</span>':"")+(e.source?'<span class="h-after">'+esc(e.source)+'</span>':"")+(e.note?'<span class="h-note">'+esc(e.note)+'</span>':"")+'</div>';
+    return '<div class="history-item"><span class="h-date">'+esc(histDate(e))+(e.time?" "+esc(e.time):"")+'</span><span class="h-type">'+esc(e.type)+'</span>'+(histDeltaText(l,e)?'<span class="h-delta">'+esc(histDeltaText(l,e))+'</span>':"")+'<span class="h-after">'+esc(histAfterText(l,e))+'</span>'+(histSpec(l,e)?'<span class="h-after">'+esc(histSpec(l,e))+'</span>':"")+(e.source?'<span class="h-after">· '+esc(histSource(e))+'</span>':"")+(e.note?'<span class="h-note">备注：'+esc(e.note)+'</span>':"")+'</div>';
   }).join("")+"</div>":'<p class="history-empty">还没有记录。点减号选挂底/遗失等原因，或点加号补货，都会记在这里。</p>');
   document.getElementById("dLostBtn").onclick=function(){ openReason(id,"详情"); };
   document.getElementById("dEditBtn").onclick=function(){ openEdit(id); };
@@ -1772,10 +1791,10 @@ function dateStamp(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getM
 
 function exportCSV(){
   if(lures.length===0){ toast("饵盒还是空的，先添加几款饵再导出表格"); return; }
-  var head=["名称","品牌","类型","颜色","克重(g)","长度(mm)","泳层","数量","单位","每单位内含数量","内含单位","总只数","单价(元)","小计(元)","饵盒位置","目标鱼","状态","购入日期","备注","收藏","挂底日期","历史记录"];
+  var head=["编号","名称","品牌","类型","颜色","克重(g)","长度","泳层","数量","单位","每单位内含数量","内含单位","总只数","单价(元)","小计(元)","饵盒位置","目标鱼","状态","购入日期","备注","收藏","挂底日期","历史记录"];
   function cell(v){ v=String(v==null?"":v); return '"'+v.replace(/"/g,'""')+'"'; }
   var lines=[head.map(cell).join(",")];
-  lures.forEach(function(l){ lines.push([l.name,l.brand,l.type,l.color,l.weight,l.length,l.depth,l.qty,unitOf(l),packCountOf(l)||"",packCountOf(l)?packUnitOf(l):"",packCountOf(l)?totalPiecesOf(l):"",l.price,valueOf(l).toFixed(2),l.box,l.target,statusLabel(l),l.date,l.notes,l.favorite?"★":"",l.snagDate||"",historyOf(l).length?JSON.stringify(l.history):""].map(cell).join(",")); });
+  lures.forEach(function(l){ lines.push([numOf(l)!=null?numOf(l):"",l.name,l.brand,l.type,l.color,l.weight,l.length,l.depth,l.qty,unitOf(l),packCountOf(l)||"",packCountOf(l)?packUnitOf(l):"",packCountOf(l)?totalPiecesOf(l):"",l.price,valueOf(l).toFixed(2),l.box,l.target,statusLabel(l),l.date,l.notes,l.favorite?"★":"",l.snagDate||"",historyOf(l).length?JSON.stringify(l.history):""].map(cell).join(",")); });
   downloadBlob(new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}), "路亚假饵清单-"+dateStamp()+".csv");
   closeExport();
   toast("表格已下载，可用 Excel / WPS 打开");
@@ -1891,7 +1910,8 @@ function importFile(ev){
         var hasUnit = hdr.indexOf("单位")>=0; var o = hasUnit?1:0;
         var iUnit=ci("单位",-1), iPack=ci("每单位内含数量",-1), iPackU=ci("内含单位",-1), iTotal=ci("总只数",-1);
         var iPrice=ci("单价(元)",8+o), iBox=ci("饵盒位置",10+o), iTarget=ci("目标鱼",11+o), iStatus=ci("状态",12+o), iDate=ci("购入日期",13+o), iNotes=ci("备注",14+o), iHist=ci("历史记录",-1), iSnag=ci("挂底日期",-1);
-        rows.slice(1).forEach(function(r){ if(!r[0]) return; imported.push({ name:r[0], brand:r[1]||"", type:r[2]||"其他", color:r[3]||"", weight:r[4]||"", length:r[5]||"", depth:r[6]||"中层", qty:Number(r[7])||0, unit:(iUnit>=0&&r[iUnit])?r[iUnit]:"", packCount:(iPack>=0?Number(r[iPack])||0:0), packUnit:(iPackU>=0&&r[iPackU])?r[iPackU]:"只", totalPieces:(iTotal>=0&&r[iTotal]!==""?Number(r[iTotal]):undefined), price:Number(r[iPrice])||0, box:r[iBox]||"", target:r[iTarget]||"", status:(r[iStatus]==="已挂底"||r[iStatus]==="已损坏"||r[iStatus]==="已遗失")?r[iStatus]:"正常", date:r[iDate]||"", notes:r[iNotes]||"", snagDate:(iSnag>=0?r[iSnag]||"":""), history:(function(){ if(iHist<0||!r[iHist]) return undefined; try{ var h=JSON.parse(r[iHist]); return Array.isArray(h)?h:undefined; }catch(e){ return undefined; } })() }); });
+        var nb=hdr.indexOf("编号")>=0?1:0; /* 新版CSV首列编号，旧版无编号列，两种都认 */
+        rows.slice(1).forEach(function(r){ if(!r[nb]) return; imported.push({ name:r[nb], brand:r[nb+1]||"", type:r[nb+2]||"其他", color:r[nb+3]||"", weight:r[nb+4]||"", length:r[nb+5]||"", depth:r[nb+6]||"中层", qty:Number(r[nb+7])||0, unit:(iUnit>=0&&r[iUnit])?r[iUnit]:"", packCount:(iPack>=0?Number(r[iPack])||0:0), packUnit:(iPackU>=0&&r[iPackU])?r[iPackU]:"只", totalPieces:(iTotal>=0&&r[iTotal]!==""?Number(r[iTotal]):undefined), price:Number(r[iPrice])||0, box:r[iBox]||"", target:r[iTarget]||"", status:(r[iStatus]==="已挂底"||r[iStatus]==="已损坏"||r[iStatus]==="已遗失")?r[iStatus]:"正常", date:r[iDate]||"", notes:r[iNotes]||"", snagDate:(iSnag>=0?r[iSnag]||"":""), history:(function(){ if(iHist<0||!r[iHist]) return undefined; try{ var h=JSON.parse(r[iHist]); return Array.isArray(h)?h:undefined; }catch(e){ return undefined; } })() }); });
       }
       if(!Array.isArray(imported)) throw new Error("bad");
       imported.forEach(function(l){ if(!l.id) l.id=uid(); if(!l.createdAt) l.createdAt=Date.now(); if(TYPES.indexOf(l.type)<0) l.type="其他"; if(!l.status) l.status="正常"; if(!l.unit) l.unit=defaultUnit(l.type); cleanPack(l); cleanHistory(l); });
@@ -2331,6 +2351,12 @@ function syncAttempt(retry, allowEmpty){
     var changedSet={}, deletedSet={};
     diff.changed.forEach(function(id){ changedSet[id]=true; });
     diff.deleted.forEach(function(id){ deletedSet[id]=true; });
+  /* 未登录保险：本机存档比远端库存新时，本机与远端不同的款一律按本机改动保留，
+     刷新拉远端绝不静默盖掉未同步改动（审计实测丢改动） */
+  try{ var raw=window.localStorage.getItem(STORE_KEY)||""; var sm=/"savedAt":(\d+)/.exec(raw.slice(0,300)); var savedAt=sm?Number(sm[1]):0;
+    if(savedAt && remoteUpdatedAt && savedAt>remoteUpdatedAt){ var rBy={}; remote.forEach(function(r){rBy[r.id]=r;});
+      lures.forEach(function(l){ var r=rBy[l.id]; if(r && fingerprint(l)!==fingerprint(r)) changedSet[l.id]=true; }); }
+  }catch(e){}
     var merged=mergeForSync(remote.items, lures, changedSet, deletedSet);
     /* 同步保护（最重要）：合并结果是空清单、而远端或页面内置清单明明有数据时，绝不提交。
        本机清单为空只可能是异常（远端没拉到、本机存档是空的），一旦 PUT 上去就会把 GitHub
@@ -2537,7 +2563,7 @@ function applyRemoteLatest(remoteData){
   diff.changed.forEach(function(id){ changedSet[id]=true; });
   diff.deleted.forEach(function(id){ deletedSet[id]=true; });
   var merged=mergeForSync(remote, lures, changedSet, deletedSet);
-  if(remote.length>beforeCount) setTimeout(function(){ toast("已合并远端最新款，共 "+merged.length+" 款"); },300);
+  if(remote.length>beforeCount) setTimeout(function(){ toast("已加载最新库存，共 "+merged.length+" 款"); },300);
   if(merged.length===0 && seedSnapshot.length>0){ refreshSyncUI(); coverDataLoadFailed(); return; } /* 合并出空清单只可能是异常，绝不采用 */
   lures=merged;
   /* 基准指纹换成这次远端的：没动过的款从此和远端一致、不再误报未同步；
