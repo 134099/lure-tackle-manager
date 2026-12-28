@@ -586,7 +586,9 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
     </div>
     <div class="more-panel" id="morePanel" hidden><div class="more-grid">
       <select id="fStatus" onchange="render()" aria-label="按状态筛选">
-        <option value="">全部状态</option><option>正常</option><option>低库存</option><option>已挂底</option><option>已损坏</option><option>已遗失</option><option>挂底记录</option><option>遗失记录</option><option>损坏记录</option><option>其他记录</option><option>补货记录</option><option>全部历史</option>
+        <option value="">全部状态</option>
+        <optgroup label="当前状态（现在还剩多少）"><option>正常</option><option>低库存</option><option value="无库存">无库存</option><option value="已挂底">无库存 · 已挂底</option><option value="已损坏">无库存 · 已损坏</option><option value="已遗失">无库存 · 已遗失</option></optgroup>
+        <optgroup label="历史记录（以前发生过什么）"><option>挂底记录</option><option>遗失记录</option><option>损坏记录</option><option>其他记录</option><option>补货记录</option><option>全部历史</option></optgroup>
       </select>
       <select id="fBox" onchange="render()" aria-label="按饵盒筛选"><option value="">全部饵盒</option></select>
       <select id="fTarget" onchange="render()" aria-label="按目标鱼筛选"><option value="">全部目标鱼</option></select>
