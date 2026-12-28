@@ -261,7 +261,8 @@ html,body{overflow-x:clip}
 .grid>*{min-width:0}
 .card{min-width:0;max-width:100%}
 @media(max-width:640px){.form{grid-template-columns:minmax(0,1fr)}}
-.field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700}
+.field{display:flex;flex-wrap:wrap;align-items:center;column-gap:2px;row-gap:5px;font-size:13px;font-weight:700}
+.field>input,.field>select,.field>textarea,.field>.pack-inputs,.field>.photo-btns,.field>.photo-preview,.field>details,.field>.photo-hint,.field>.box-quick{flex:1 1 100%;min-width:0}
 .field.full{grid-column:1/-1}
 .field input,.field select,.field textarea{border-radius:10px;width:100%}
 .field textarea{min-height:74px;resize:vertical}
@@ -282,8 +283,9 @@ html,body{overflow-x:clip}
 .detail-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .detail-list div{background:var(--card2);border-radius:10px;padding:7px 10px;font-size:13.5px;line-height:1.35;min-width:0;overflow-wrap:anywhere}
 .detail-list div span{display:block;color:var(--muted);font-size:11px;font-weight:700}
-.toast{position:fixed;left:50%;bottom:76px;transform:translate(-50%,calc(100% + 100px));opacity:0;visibility:hidden;pointer-events:none;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;transition:transform .25s ease,opacity .25s ease,visibility 0s linear .25s;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
-.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .25s ease,opacity .25s ease,visibility 0s}
+.detail-list div:last-child:nth-child(odd){grid-column:1/-1}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,calc(100% + 100px));opacity:0;visibility:hidden;pointer-events:none;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;z-index:99;transition:transform .25s ease,opacity .25s ease,visibility 0s linear .25s;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:none;transition:transform .25s ease,opacity .25s ease,visibility 0s}
 .hidden-input{display:none}
 .footer-note{margin-top:26px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
 
@@ -397,7 +399,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 .sync-steps p{margin:0 0 4px;font-weight:700;color:var(--ink)}
 .sync-steps ol{margin:0;padding-left:20px}
 .sync-steps b{color:var(--ink)}
-@media(max-width:640px){.hero-actions{flex-wrap:wrap}}
+@media(max-width:640px){.hero-actions{flex-wrap:nowrap;gap:5px}.hero-actions .btn{padding:8px 7px;font-size:12.5px;min-width:0}.hero-actions .export-btn{padding:8px 7px;font-size:12.5px}.hero-actions .btn-home{padding:8px 8px;font-size:12.5px;gap:4px}.hero-actions .btn-home svg{width:16px;height:16px}}
 @media print{.sync-line{display:none!important}}
 
 /* ===== 2026-12-28 好友视角15项优化 ===== */
@@ -418,8 +420,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 .special-row .chip i{font-style:normal;opacity:.75;margin-left:4px;font-size:11px}
 .more-panel{margin-top:8px}
 .more-panel[hidden]{display:none}
-.more-grid{display:flex;gap:6px;flex-wrap:wrap}
-.more-grid select{flex:1 1 100px;min-width:0}
+.more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.more-grid select{min-width:0;width:100%;font-size:13px;padding:8px 6px}
 .fav-btn.on{color:#ffb020;border-color:#ffb020}
 .trip-btn.on{color:#35c2a4;border-color:#35c2a4}
 .detail-img{width:100%;height:min(38vh,320px);object-fit:contain;background:rgba(8,16,13,.25);border-radius:14px}
@@ -446,7 +448,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linea
 .record-del,.history-item .h-del{flex:0 0 auto;margin-left:auto;border:1px solid var(--line);background:transparent;color:#ff9d8f;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;min-height:32px;white-space:nowrap}
 #confirmText{white-space:pre-line}
 .toast{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
-.toast-undo{margin-left:12px;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:6px 16px;font-weight:900;font-size:14px;cursor:pointer;min-height:36px;flex:0 0 auto}
+.toast-undo{pointer-events:auto;margin-left:12px;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:6px 16px;font-weight:900;font-size:14px;cursor:pointer;min-height:36px;flex:0 0 auto}
 .reason-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
 .reason-btn{min-height:52px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;min-width:0}
 .reason-btn.default{border-color:var(--teal);background:var(--teal);color:#fff}
@@ -458,7 +460,7 @@ details.img-link{margin-top:2px}
 details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;padding:6px 0}
 .backup-line{font-size:12px;color:var(--muted);padding:8px 12px}
 .backup-line.warn{color:#ffd9a0}
-@media(max-width:640px){.hero-actions .btn{flex:1 1 auto}.hero-actions .btn-home{flex:0 0 auto}.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.hero-actions .btn{flex:1 1 auto}.hero-actions .btn-home{flex:0 1 auto}.stats{grid-template-columns:repeat(3,1fr)}}
 
 /* 封面加载状态 + 多出钓包 */
 .cover-retry{display:block;margin:10px auto 0;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:10px 26px;font-size:15px;font-weight:800;min-height:44px}
@@ -642,7 +644,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
         </div>
         <input class="hidden-input" type="file" id="camFile" accept="image/*" capture="environment" onchange="onPhotoPicked(event)">
         <input class="hidden-input" type="file" id="albumFile" accept="image/*" onchange="onPhotoPicked(event)">
-        <div class="photo-preview" id="photoPreviewWrap"><img id="photoPreview" alt="已选照片预览"><button type="button" class="photo-clear" onclick="clearFormPhoto()">✕ 移除这张照片</button></div>
+        <div class="photo-preview" id="photoPreviewWrap"><img id="photoPreview" alt="已选照片预览" onerror="this.style.display='none'" onload="this.style.display=''"><button type="button" class="photo-clear" onclick="clearFormPhoto()">✕ 移除这张照片</button></div>
         <details class="img-link"><summary>图片链接 ▾</summary><input id="inImg" type="text" placeholder="粘贴图片链接（淘宝 CDN 链接）"></details>
         <span class="photo-hint">点「拍照」会打开手机摄像头现拍一张；拍好或从相册选好后会自动压缩存进这款饵，保存后刷新、同步都不会丢。</span>
       </div>
@@ -695,8 +697,8 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
 <div class="modal" id="reasonModal" role="dialog" aria-modal="true">
   <div class="sheet" style="max-width:440px">
     <h2 id="reasonTitle">减少数量</h2><p id="reasonText">选一下减少的原因，数量 −1 并记进这款的历史记录。</p>
+    <label class="field reason-note">备注（可选，先填再选原因）<input id="reasonNote" type="text" placeholder="如：桥洞下挂的 / 送给朋友了"></label>
     <div class="reason-grid" id="reasonGrid"></div>
-    <label class="field reason-note">备注（可选）<input id="reasonNote" type="text" placeholder="如：桥洞下挂的 / 送给朋友了"></label>
     <div class="sheet-actions">
       <button type="button" class="btn btn-light" onclick="closeModal('reasonModal')">取消</button>
     </div>
@@ -720,7 +722,7 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
     <h2>登录 GitHub 同步</h2>
     <p>把 GitHub 个人访问令牌粘贴进来，验证通过就能同步了。令牌只保存在这台设备的浏览器里，同步时只发给 GitHub 官方接口，不会出现在导出的文件里。</p>
     <label class="field sync-token-field">个人访问令牌（Token）
-      <input id="syncTokenInput" type="password" placeholder="粘贴令牌，如 github_pat_ 开头的一串" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="syncTokenInput" type="password" placeholder="粘贴 github_pat_ 开头的令牌" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
     </label>
     <p class="sync-msg" id="syncModalText" role="alert"></p>
     <div class="sync-steps">
@@ -895,7 +897,7 @@ function isCdn(u){ return !!u && (u.indexOf("alicdn.com")>-1 || u.indexOf("taoba
 function cdnBase(u){ return u.replace(/_\d+x\d+\.jpg$/,""); }
 function thumbUrl(u,w){ if(!isCdn(u)) return u; return cdnBase(u)+"_"+w+"x"+w+".jpg"; }
 function fullUrl(u){ if(!isCdn(u)) return u; var b=cdnBase(u); return /\.png$/i.test(b) ? b+"_800x800.jpg" : u; }
-function imgFallback(el){ if(el.dataset.fb){ el.style.display="none"; return; } el.dataset.fb="1"; el.removeAttribute("srcset"); var f=el.getAttribute("data-full"); if(f && el.src!==f){ el.src=f; } else { el.style.display="none"; } }
+function imgFallback(el){ var done=function(){ el.style.display="none"; if(el.id==="dImg"){ var n=document.getElementById("dImgNone"); if(n){ n.style.display="flex"; var p=n.querySelector("p"); if(p) p.textContent="图片加载失败，检查网络后重开详情"; } } }; if(el.dataset.fb){ done(); return; } el.dataset.fb="1"; el.removeAttribute("srcset"); var f=el.getAttribute("data-full"); if(f && el.src!==f){ el.src=f; } else { done(); } }
 /* 提示（toast）：显示 3 秒后自动消失。三件事一起保证它不会常驻在屏幕上：
    1) 计时器全页共用一个：新提示进来先清掉旧计时，永远从最后一次显示重新算 3 秒，
       不会出现旧计时把新提示提前关掉、或计时叠加的乱象；
@@ -1333,7 +1335,7 @@ function tripBagChangedIds(){
   var changed=[];
   tripBags.forEach(function(b){
     var base=(typeof syncState!=="undefined" && syncState && syncState.tripBagBaseHashes)?syncState.tripBagBaseHashes[b.id]:undefined;
-    if(base===undefined || bagFingerprint(b)!==base) changed.push(b.id);
+    if(base===undefined ? bagItems(b).length>0 : bagFingerprint(b)!==base) changed.push(b.id); /* 预置空包没基准不算改动，免得一打开就报有改动未同步 */
   });
   return changed;
 }
