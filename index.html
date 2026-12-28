@@ -469,7 +469,10 @@ details.img-link summary{font-size:12px;color:var(--muted);cursor:pointer;paddin
 .trip-bag-bar[hidden]{display:none}
 .trip-bag-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .trip-bag-head .tb-label{font-size:13px;font-weight:800;color:var(--muted);margin-right:2px}
-.trip-bag-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.trip-bag-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+/* 删除包防误触：不和新建/改名同排，沉到包栏最底部小字弱化，隔一条虚线 */
+.trip-bag-danger{margin-top:18px;border-top:1px dashed var(--line);padding-top:8px;text-align:center}
+.trip-bag-danger button{border:0;background:transparent;color:#e08a7a;font-size:13px;font-weight:600;padding:8px 14px;min-height:36px;cursor:pointer}
 .trip-bag-form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
 .trip-bag-form input{flex:1 1 160px;min-width:0;font-size:16px;border:1px solid var(--line);border-radius:999px;padding:9px 14px;background:var(--card2);color:var(--ink)}
 .trip-picker-row{display:flex;flex-wrap:wrap;width:100%;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:14px;padding:10px 12px;margin-top:8px;min-height:56px;box-sizing:border-box}
@@ -1403,10 +1406,16 @@ function deleteActiveTripBag(){
   var yb=document.getElementById("confirmYesBtn"); yb.textContent="确定删除";
   document.getElementById("confirmText").textContent="「"+b.name+"」里有 "+b.itemIds.length+" 款，删包只是把这个包删掉，饵本身还在清单里。";
   yb.onclick=function(){
+    var idx=tripBags.indexOf(b);
     if(deletedTripBagIds.indexOf(b.id)<0) deletedTripBagIds.push(b.id);
     tripBags=tripBags.filter(function(x){ return x.id!==b.id; });
     activeTripBagId=tripBags.length?tripBags[0].id:"";
-    tripBagFormMode=""; saveTripBags(); closeModal("confirmModal"); render(); toast("已删除「"+b.name+"」");
+    tripBagFormMode=""; saveTripBags(); closeModal("confirmModal"); render();
+    toastUndo("已删除「"+b.name+"」",function(){
+      deletedTripBagIds=deletedTripBagIds.filter(function(x){ return x!==b.id; });
+      if(!tripBagById(b.id)) tripBags.splice(Math.min(idx<0?tripBags.length:idx,tripBags.length),0,b);
+      activeTripBagId=b.id; saveTripBags(); render(); toast("已恢复「"+b.name+"」");
+    });
   };
   document.getElementById("confirmModal").classList.add("open");
 }
@@ -1422,13 +1431,15 @@ function renderTripBagBar(){
   }).join("");
   html+='</div><div class="trip-bag-actions">'
     +'<button type="button" class="chip" onclick="startTripBagForm(\'create\')">＋ 新建包</button>'
-    +(act?'<button type="button" class="chip" onclick="startTripBagForm(\'rename\')">改名</button><button type="button" class="chip" onclick="deleteActiveTripBag()">删除「'+esc(act.name)+'」</button>':"")
+    +(act?'<button type="button" class="chip" onclick="startTripBagForm(\'rename\')">改名</button>':"")
     +'</div>';
   if(tripBagFormMode){
     html+='<div class="trip-bag-form"><input id="tripBagNameInput" type="text" placeholder="'+(tripBagFormMode==="rename"?"新包名":"包名，如：夜钓包")+'" autocomplete="off" onkeydown="if(event.key===\'Enter\')submitTripBagForm()">'
       +'<button type="button" class="btn btn-teal btn-sm" onclick="submitTripBagForm()">'+(tripBagFormMode==="rename"?"保存改名":"建包")+'</button>'
       +'<button type="button" class="btn btn-light btn-sm" onclick="cancelTripBagForm()">取消</button></div>';
   }
+  /* 删除包沉底小字，远离切换包/新建/改名，防误触 */
+  if(act) html+='<div class="trip-bag-danger"><button type="button" onclick="deleteActiveTripBag()">删除「'+esc(act.name)+'」这个包</button></div>';
   bar.innerHTML=html;
 }
 function openTripPicker(id){
